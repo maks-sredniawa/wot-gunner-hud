@@ -63,7 +63,8 @@ def read_charges():
 
 
 def format_seconds(seconds):
-    return '%d s' % int(math.ceil(seconds - 1e-6))
+    """Never 0 s: the label hides only once the game reports enough energy, which can lag the estimate."""
+    return '%d s' % max(1, int(math.ceil(seconds - 1e-6)))
 
 
 class ChargeCountdown(object):

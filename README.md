@@ -84,7 +84,7 @@ Tanks with Fight and Turbo stances charge a separate energy gauge for each stanc
 - **Fight stance** charges slowly on its own (0.6 energy a second on the Szakal, so a full gauge takes about 2 min 47 s) and gains a chunk with every hit you land. A hit makes the countdown drop at once.
 - **Turbo stance** charges at the same slow pace, much faster while you drive above the speed the game marks on the turbo gauge (40 km/h on the Szakal). Speeding up or slowing down changes the countdown straight away.
 - Switching stance swaps the colours.
-- Each time hides once its ability is ready or while it's running (the game shows its own timer). Both hide while the stance is switching and while the engine is destroyed.
+- Each time hides once its ability is ready or while it's running (the game shows its own timer). It never shows 0 s: it holds at 1 s until the game reports enough energy. Both hide while the stance is switching and while the engine is destroyed.
 
 The rates come from your tank as the game sets it up, so the Szakal's field modifications that speed up passive Fight or Turbo gain (+25% each) and any crew or equipment bonuses are already included.
 
