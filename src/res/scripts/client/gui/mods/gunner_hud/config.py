@@ -28,6 +28,11 @@ DEFAULTS = {
         'x': 150,
         'y': 0,
     },
+    'penetration': {
+        'enabled': True,
+        'x': 0,
+        'y': 34,
+    },
     'abilityCharge': {
         'enabled': True,
         'fight': {'x': -210, 'y': 71},

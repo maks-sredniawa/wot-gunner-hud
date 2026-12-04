@@ -7,6 +7,7 @@ A World of Tanks mod that shows what your gun is doing next to the crosshair:
 - How long an Ares gun needs to cool down and the damage left before it locks.
 - An aim timer on every tank, which also shows the dual accuracy cooldown of the Type 71 line and, in red, how much a damaged gun, an injured crew member or a stun costs your aim.
 - How long each stance's ability needs to charge on tanks with Fight and Turbo stances, such as the CS-67 Szakal.
+- Under the crosshair, the estimated chance that your shell does damage where the gun points, and the armor it must get through there with the angle counted in.
 
 Until 0.6.0 it was called Autoloader Shell Timer.
 
@@ -90,6 +91,22 @@ The rates come from your tank as the game sets it up, so the Szakal's field modi
 
 The seconds assume you keep doing what you're doing now: they count the passive gain and the speed bonus that is on at this moment, never hits you haven't landed yet. Turn it off with `abilityCharge.enabled` or on the settings page. Drag either one with Ctrl like the other parts if it sits wrong at your resolution.
 
+## Penetration estimate
+
+A row just under the crosshair estimates what your loaded shell does where the gun points (the centre of the aiming circle), on every enemy tank:
+
+- **Left**, the chance that the shot does HP damage. It's `0%` where the game's own reticle turns red and `100%` where it turns green, and runs straight between the two across the game's orange band, in 5% steps. Green at `100%`, amber in between, red at `0%`.
+- **Right**, the armor the shell must get through to reach a plate that loses HP: every layer on the way with its angle counted in (normalisation and overmatch included), spaced armor, screens and tracks in front added up, and penetration lost with distance already taken off your shell's value. A HEAT shell's air gaps are counted as the penetration they cost.
+- `ricochet` when the shell bounces off the first plate, and `no damage` when it's used up in spaced armor, a track or the gun before it reaches HP armor (with the millimetres it went through, if any).
+
+The numbers come from the same calculation the game runs for its reticle colour, with your gun's penetration bonuses included. They're estimates: the server rolls the real penetration, and the shot can land anywhere in the aiming circle, not just its centre.
+
+HE shells (the current kind, which damage through spaced armor) show the chance to penetrate; a `0%` stays grey because a non-penetrating HE shell usually still does some damage.
+
+It hides on allies, wrecks and anything that isn't a tank, and in artillery view. When the aim point leaves a tank, the row stays 0.3 s and then hides. A worse reading shows at once and a better one after it has held 0.3 s, so sweeping across a plate edge doesn't make it flicker. A sure penetration fades back after 0.3 s, like the aim timer's `100%`. Turn it off with `penetration.enabled` or on the settings page.
+
+If you already run another armor calculator, turn one of them off: both draw at about the same spot.
+
 ## Reload quick command
 
 In an autoreloader, the reload quick command (its own key, or Z → "I'm reloading") sends one team chat line with the whole magazine instead of the game's line, which only knows about the next shell:
@@ -116,7 +133,7 @@ Allies don't get the game's reload icon over your tank or the minimap animation 
 
 ## In-game settings
 
-With [ModsSettingsAPI](https://github.com/IzeBerg/modssettingsapi) (`izeberg.modssettingsapi_*.wotmod`) installed, the mod gets a **Gunner HUD** page in the mods settings window, opened from the mods list button in the garage or on the login screen. ModsSettingsAPI needs ModsList API (`me.poliroid.modslistapi_*.wotmod`); modpacks that include one usually include both. It switches the whole mod, the aim timer, its red aim penalty, the stance ability charge times, each line, the reload quick command line and Hide when full, and sets the text size (10 to 24).
+With [ModsSettingsAPI](https://github.com/IzeBerg/modssettingsapi) (`izeberg.modssettingsapi_*.wotmod`) installed, the mod gets a **Gunner HUD** page in the mods settings window, opened from the mods list button in the garage or on the login screen. ModsSettingsAPI needs ModsList API (`me.poliroid.modslistapi_*.wotmod`); modpacks that include one usually include both. It switches the whole mod, the aim timer, its red aim penalty, the penetration estimate, the stance ability charge times, each line, the reload quick command line and Hide when full, and sets the text size (10 to 24).
 
 The page reads and writes `config.json`, so the file stays the one source of truth: a change on the page is saved there at once, and a value you edit in the file shows on the page at the next game start. Every change applies without a restart and shows from your next battle. Without ModsSettingsAPI the mod runs from `config.json` alone, as before.
 
@@ -135,10 +152,11 @@ The game writes `mods/configs/gunner_hud/config.json` the first time it starts w
 | `magazineLine` | `true` | Show the magazine line on regular autoloaders |
 | `aresLine` | `true` | Show the cooldown and damage line on Ares tanks |
 | `aimTimer` | | `enabled` (`true`) shows the aim timer. `penalty` (`true`) shows a damaged gun's, an injured crew member's or a stun's cost to your aim in red. `x`, `y` (`150`, `0`) are its offset from the crosshair. Like the panel, it uses this spot in sniper and artillery view too until you drag it there, which adds a `sniper` or `strategic` key with its own `x`, `y`. |
+| `penetration` | | `enabled` (`true`) shows the penetration estimate. `x`, `y` (`0`, `34`) are its offset from the crosshair: the chance sits 30 px left of it and the armor 36 px right. Dragging either one moves both, and in sniper view adds a `sniper` key. |
 | `abilityCharge` | | `enabled` (`true`) shows the stance ability charge times. `fight` and `turbo` each hold their time's `x`, `y` offset from the crosshair (`-210`, `71` and `210`, `71`), with their own `sniper` or `strategic` key once you drag them in those views. |
 | `colors` | | Hex colours for the count, a full magazine, the loading shell, the queued shells, the per-shell times, and the aim timer's red penalty percentage (`penalty`). The Ares line and the aim timer's text reuse them. The bar's own colours are built in. |
 
-To move the panel, the aim timer or the stance ability charge times, hold Ctrl to show the cursor and drag it (the aim timer by its bar, seconds or percentage). The new position is saved. Sniper and artillery view use the same spot as arcade view; drag any of them while in one of those views to give that view its own position.
+To move the panel, the aim timer, the penetration estimate or the stance ability charge times, hold Ctrl to show the cursor and drag it (the aim timer by its bar, seconds or percentage). The new position is saved. Sniper and artillery view use the same spot as arcade view; drag any of them while in one of those views to give that view its own position.
 
 ## Build
 
@@ -149,7 +167,10 @@ Needs Python 2.7, the game's script runtime (for example `pyenv install 2.7.18`)
 python2.7 tests/test_schedule.py
 python2.7 tests/test_aim.py
 python2.7 tests/test_mod_smoke.py
+python2.7 tests/test_penetration.py
 ```
+
+Run each test file on its own: they stub the same game modules.
 
 ## How it works
 

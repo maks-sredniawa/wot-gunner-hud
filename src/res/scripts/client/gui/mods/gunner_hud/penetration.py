@@ -1,0 +1,239 @@
+"""Port of the client's reticle shot result (AvatarInputHandler.gun_marker_ctrl._CrosshairShotResults, 2.4.2.0),
+returning the numbers behind the reticle's colour instead of the colour."""
+from __future__ import division
+
+from collections import namedtuple
+
+PEN = 'pen'
+RICOCHET = 'ricochet'
+NO_DAMAGE = 'noDamage'
+UNKNOWN = 'unknown'
+
+NO_PIERCING = 1000.0
+JET_START_ARMOR_SCALE = 0.001
+
+Reading = namedtuple('Reading', ('chance', 'armor', 'outcome', 'is_he'))
+
+
+class Rules(object):
+    """The game's own per-layer formulas, passed in so the walk below stays the game's."""
+
+    def __init__(self, penetration_armor, should_ricochet, has_penetration_loss, is_destructible,
+                 shield_factor=3.0, absorption_factor=0.0):
+        self.penetration_armor = penetration_armor
+        self.should_ricochet = should_ricochet
+        self.has_penetration_loss = has_penetration_loss
+        self.is_destructible = is_destructible
+        self.shield_factor = shield_factor
+        self.absorption_factor = absorption_factor
+
+
+def chance(percent, min_pp, max_pp):
+    """0 where the reticle turns red, 1 where it turns green, linear across the game's orange band."""
+    if percent <= min_pp:
+        return 1.0
+    if percent >= max_pp:
+        return 0.0
+    return (max_pp - percent) / (max_pp - min_pp)
+
+
+def _needed(full_pp, percent):
+    return full_pp * percent / 100.0
+
+
+def analyse(shell, collisions, full_pp, min_pp, max_pp, rules, modern_he=False):
+    if modern_he:
+        return _modern_he(shell, collisions, full_pp, min_pp, max_pp, rules)
+    return _default(shell, collisions, full_pp, min_pp, max_pp, rules)
+
+
+def _default(shell, collisions, full_pp, min_pp, max_pp, rules):
+    piercing_power = full_pp
+    loses_power = rules.has_penetration_loss(shell.kind)
+    is_jet = False
+    jet_start = 0.0
+    absorbed = 0.0
+    ignored = set()
+    for hit in collisions:
+        if not rules.is_destructible(hit.compName):
+            break
+        if is_jet:
+            gap = hit.dist - jet_start
+            if gap > 0.0 and loses_power:
+                piercing_power *= 1.0 - gap * shell.type.piercingPowerLossFactorByDistance
+        mat = hit.matInfo
+        if mat is not None:
+            key = (hit.compName, mat.kind)
+            if key in ignored:
+                continue
+            if mat.armor is None:
+                return Reading(None, None, UNKNOWN, False)
+            cos = hit.hitAngleCos if mat.useHitAngle else 1.0
+            if not is_jet and rules.should_ricochet(shell, cos, mat):
+                return Reading(0.0, None, RICOCHET, False)
+            percent = NO_PIERCING
+            if piercing_power > 0.0:
+                armor = rules.penetration_armor(shell, cos, mat)
+                percent = 100.0 + (armor - piercing_power) / full_pp * 100.0
+                piercing_power -= armor
+                absorbed += armor
+            if mat.vehicleDamageFactor:
+                if percent == NO_PIERCING:
+                    return Reading(0.0, absorbed or None, NO_DAMAGE, False)
+                return Reading(chance(percent, min_pp, max_pp), _needed(full_pp, percent), PEN, False)
+            if mat.collideOnceOnly:
+                ignored.add(key)
+        if piercing_power <= 0.0:
+            break
+        if loses_power:
+            is_jet = True
+            jet_start = hit.dist + (mat.armor if mat is not None else 0.0) * JET_START_ARMOR_SCALE
+    return Reading(0.0, absorbed or None, NO_DAMAGE, False)
+
+
+def _modern_he(shell, collisions, full_pp, min_pp, max_pp, rules):
+    piercing_power = full_pp
+    absorption = 0.0
+    absorbed = 0.0
+    ignored = set()
+    for hit in collisions:
+        if not rules.is_destructible(hit.compName):
+            break
+        mat = hit.matInfo
+        if mat is None or (hit.compName, mat.kind) in ignored:
+            continue
+        cos = hit.hitAngleCos if mat.useHitAngle else 1.0
+        percent = NO_PIERCING
+        armor = 0.0
+        if full_pp > 0.0:
+            armor = rules.penetration_armor(shell, cos, mat)
+            percent = 100.0 + (armor - piercing_power) / full_pp * 100.0
+        if mat.vehicleDamageFactor:
+            if percent == NO_PIERCING:
+                return Reading(0.0, None, NO_DAMAGE, True)
+            sure = percent <= min_pp and absorption == 0
+            return Reading(1.0 if sure else chance(percent, min_pp, max_pp), _needed(full_pp, percent), PEN, True)
+        if shell.type.shieldPenetration:
+            piercing_power -= armor * rules.shield_factor
+            absorbed += armor * rules.shield_factor
+            absorption += armor * rules.absorption_factor
+        if percent > max_pp or not shell.type.shieldPenetration or absorption >= shell.type.maxDamage:
+            return Reading(0.0, absorbed or None, NO_DAMAGE, True)
+        if mat.collideOnceOnly:
+            ignored.add((hit.compName, mat.kind))
+    return Reading(0.0, absorbed or None, NO_DAMAGE, True)
+
+
+class Smoother(object):
+    """Holds a reading still while the aim point wanders: a worse reading shows at once, a better one only once it
+    has held, small changes are ignored, and the row lingers briefly after the aim point leaves the target."""
+
+    HOLD_SECONDS = 0.3
+    ARMOR_DEAD_BAND = 5.0
+    CHANCE_DEAD_BAND = 0.03
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self._shown = None
+        self._last_seen = None
+        self._candidate = None
+        self._candidate_since = None
+        self._full_since = None
+
+    def update(self, reading, now):
+        if reading is None:
+            if self._shown is not None and now - self._last_seen <= self.HOLD_SECONDS:
+                return self._shown
+            self.reset()
+            return None
+        self._last_seen = now
+        if self._shown is None or self._kind(reading) != self._kind(self._shown) or self._is_worse(reading):
+            return self._show(reading, now)
+        if self._within_dead_band(reading):
+            self._candidate = None
+            return self._shown
+        if self._candidate is None or self._kind(reading) != self._kind(self._candidate):
+            self._candidate, self._candidate_since = reading, now
+        else:
+            self._candidate = reading
+        if now - self._candidate_since >= self.HOLD_SECONDS:
+            return self._show(reading, now)
+        return self._shown
+
+    def full_for(self, now):
+        return 0.0 if self._full_since is None else now - self._full_since
+
+    def _show(self, reading, now):
+        if reading.chance == 1.0:
+            if self._shown is None or self._shown.chance != 1.0:
+                self._full_since = now
+        else:
+            self._full_since = None
+        self._shown = reading
+        self._candidate = None
+        return reading
+
+    @staticmethod
+    def _kind(reading):
+        return reading.outcome, reading.is_he
+
+    def _is_worse(self, reading):
+        return (reading.chance or 0.0) < (self._shown.chance or 0.0) - self.CHANCE_DEAD_BAND
+
+    def _within_dead_band(self, reading):
+        if reading.armor is None or self._shown.armor is None:
+            return reading.armor == self._shown.armor and reading.chance == self._shown.chance
+        return (abs(reading.armor - self._shown.armor) <= self.ARMOR_DEAD_BAND
+                and abs((reading.chance or 0.0) - (self._shown.chance or 0.0)) <= self.CHANCE_DEAD_BAND)
+
+
+def read(gun_marker_state, player_team, piercing_multiplier):
+    """Mirrors _CrosshairShotResults.getShotResult's setup; None where the reticle stays white."""
+    import BigWorld
+    import constants
+    from AvatarInputHandler import gun_marker_ctrl
+    from DestructibleEntity import DestructibleEntity
+    from Vehicle import Vehicle
+
+    collision = gun_marker_state.collData
+    if collision is None:
+        return None
+    entity = collision.entity
+    if not isinstance(entity, (Vehicle, DestructibleEntity)):
+        return None
+    if entity.health <= 0 or entity.publicInfo['team'] == player_team:
+        return None
+    player = BigWorld.player()
+    if player is None:
+        return None
+    descriptor = player.getVehicleDescriptor()
+    slot = descriptor.gunInstallations[gun_marker_state.gunInstallationIndex]
+    shot = descriptor.shot if slot.isMainInstallation() else slot.gun.shots[0]
+    shell = shot.shell
+    distance = (gun_marker_state.position - player.getOwnVehiclePosition()).length
+    full_pp = gun_marker_ctrl.computePiercingPowerAtDist(shot.piercingPower, distance, shot.maxDistance,
+                                                         piercing_multiplier)
+    results = gun_marker_ctrl._CrosshairShotResults
+    collisions = results._getAllCollisionDetails(gun_marker_state.position, gun_marker_state.direction, entity)
+    if collisions is None:
+        return None
+    min_pp, max_pp = results._computePiercingPowerRandomization(shell)
+    modern_he = (shell.kind == constants.SHELL_TYPES.HIGH_EXPLOSIVE
+                 and shell.type.mechanics == constants.SHELL_MECHANICS_TYPE.MODERN)
+    return analyse(shell, collisions, full_pp, min_pp, max_pp, _game_rules(results, entity, DestructibleEntity),
+                   modern_he)
+
+
+def _game_rules(results, entity, destructible_type):
+    from items.components import component_constants
+
+    if isinstance(entity, destructible_type):
+        is_destructible = entity.isDestructibleComponent
+    else:
+        is_destructible = lambda _: True
+    return Rules(results._computePenetrationArmor, results._shouldRicochet,
+                 lambda kind: results._SHELL_EXTRA_DATA[kind].hasPenetrationLoss, is_destructible,
+                 component_constants.MODERN_HE_PIERCING_POWER_REDUCTION_FACTOR_FOR_SHIELDS,
+                 component_constants.MODERN_HE_DAMAGE_ABSORPTION_FACTOR)
