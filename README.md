@@ -93,17 +93,18 @@ The seconds assume you keep doing what you're doing now: they count the passive 
 
 ## Penetration estimate
 
-A row just under the crosshair estimates what your loaded shell does where the gun points (the centre of the aiming circle), on every enemy tank:
+A row just under the crosshair estimates what your loaded shell does where the gun points (the centre of the aiming circle), on every enemy tank and on the destructible objects the game's reticle colours too:
 
 - **Left**, the chance that the shot does HP damage. It's `0%` where the game's own reticle turns red and `100%` where it turns green, and runs straight between the two across the game's orange band, in 5% steps. Green at `100%`, amber in between, red at `0%`.
 - **Right**, the armor the shell must get through to reach a plate that loses HP: every layer on the way with its angle counted in (normalisation and overmatch included), spaced armor, screens and tracks in front added up, and penetration lost with distance already taken off your shell's value. A HEAT shell's air gaps are counted as the penetration they cost.
-- `ricochet` when the shell bounces off the first plate, and `no damage` when it's used up in spaced armor, a track or the gun before it reaches HP armor (with the millimetres it went through, if any).
+- `ricochet` when the shell bounces off a plate before it reaches HP armor (a HEAT shell only off the first one), and `no damage` when it's used up in spaced armor, a track or the gun before it reaches HP armor (with the millimetres it went through, if any), or the target is past your shell's maximum range.
+- `?` in grey where the game can't tell either: a layer whose armor the game has no value for, with nothing behind it that the shell gets through. The game's reticle stays white there.
 
 The numbers come from the same calculation the game runs for its reticle colour, with your gun's penetration bonuses included. They're estimates: the server rolls the real penetration, and the shot can land anywhere in the aiming circle, not just its centre.
 
-HE shells (the current kind, which damage through spaced armor) show the chance to penetrate; a `0%` stays grey because a non-penetrating HE shell usually still does some damage.
+HE shells (the current kind, which damage through spaced armor) show the chance to penetrate. Where the shell reaches HP armor without penetrating it reads `0% HE` in grey, because a non-penetrating HE shell usually still does some damage. Past your shell's maximum range it reads `no damage`, even though the game's reticle stays orange for HE there: the shell never gets that far.
 
-It hides on allies, wrecks and anything that isn't a tank, and in artillery view. When the aim point leaves a tank, the row stays 0.3 s and then hides. A worse reading shows at once and a better one after it has held 0.3 s, so sweeping across a plate edge doesn't make it flicker. A sure penetration fades back after 0.3 s, like the aim timer's `100%`. Turn it off with `penetration.enabled` or on the settings page.
+It hides on allies, wrecks and anything else the game's reticle doesn't colour, in artillery view, and once your own tank is destroyed. With the server reticle on, it reads the client reticle while the game shows that too, and the server one when it's shown alone. When the aim point leaves a target, the row stays 0.3 s and then hides. A worse reading shows at once and a better one after it has held 0.3 s, so sweeping across a plate edge doesn't make it flicker. A sure penetration fades back after 0.3 s, like the aim timer's `100%`. Turn it off with `penetration.enabled` or on the settings page.
 
 If you already run another armor calculator, turn one of them off: both draw at about the same spot.
 

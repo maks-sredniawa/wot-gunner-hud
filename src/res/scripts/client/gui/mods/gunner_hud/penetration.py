@@ -29,7 +29,6 @@ class Rules(object):
 
 
 def chance(percent, min_pp, max_pp):
-    """0 where the reticle turns red, 1 where it turns green, linear across the game's orange band."""
     if percent <= min_pp:
         return 1.0
     if percent >= max_pp:
@@ -54,6 +53,7 @@ def _default(shell, collisions, full_pp, min_pp, max_pp, rules):
     jet_start = 0.0
     absorbed = 0.0
     ignored = set()
+    undefined = False
     for hit in collisions:
         if not rules.is_destructible(hit.compName):
             break
@@ -62,15 +62,18 @@ def _default(shell, collisions, full_pp, min_pp, max_pp, rules):
             if gap > 0.0 and loses_power:
                 piercing_power *= 1.0 - gap * shell.type.piercingPowerLossFactorByDistance
         mat = hit.matInfo
-        if mat is not None:
+        if mat is None:
+            undefined = False
+        else:
             key = (hit.compName, mat.kind)
             if key in ignored:
                 continue
             if mat.armor is None:
-                return Reading(None, None, UNKNOWN, False)
+                undefined = True
+                continue
             cos = hit.hitAngleCos if mat.useHitAngle else 1.0
             if not is_jet and rules.should_ricochet(shell, cos, mat):
-                return Reading(0.0, None, RICOCHET, False)
+                return _unless_undefined(undefined, Reading(0.0, None, RICOCHET, False))
             percent = NO_PIERCING
             if piercing_power > 0.0:
                 armor = rules.penetration_armor(shell, cos, mat)
@@ -79,8 +82,11 @@ def _default(shell, collisions, full_pp, min_pp, max_pp, rules):
                 absorbed += armor
             if mat.vehicleDamageFactor:
                 if percent == NO_PIERCING:
-                    return Reading(0.0, absorbed or None, NO_DAMAGE, False)
-                return Reading(chance(percent, min_pp, max_pp), _needed(full_pp, percent), PEN, False)
+                    return _unless_undefined(undefined, Reading(0.0, absorbed or None, NO_DAMAGE, False))
+                reading = Reading(chance(percent, min_pp, max_pp), _needed(full_pp, percent), PEN, False)
+                return reading if reading.chance > 0.0 else _unless_undefined(undefined, reading)
+            if mat.extra and percent <= max_pp:
+                undefined = False
             if mat.collideOnceOnly:
                 ignored.add(key)
         if piercing_power <= 0.0:
@@ -88,7 +94,11 @@ def _default(shell, collisions, full_pp, min_pp, max_pp, rules):
         if loses_power:
             is_jet = True
             jet_start = hit.dist + (mat.armor if mat is not None else 0.0) * JET_START_ARMOR_SCALE
-    return Reading(0.0, absorbed or None, NO_DAMAGE, False)
+    return _unless_undefined(undefined, Reading(0.0, absorbed or None, NO_DAMAGE, False))
+
+
+def _unless_undefined(undefined, reading):
+    return Reading(None, None, UNKNOWN, False) if undefined else reading
 
 
 def _modern_he(shell, collisions, full_pp, min_pp, max_pp, rules):
@@ -125,9 +135,6 @@ def _modern_he(shell, collisions, full_pp, min_pp, max_pp, rules):
 
 
 class Smoother(object):
-    """Holds a reading still while the aim point wanders: a worse reading shows at once, a better one only once it
-    has held, small changes are ignored, and the row lingers briefly after the aim point leaves the target."""
-
     HOLD_SECONDS = 0.3
     ARMOR_DEAD_BAND = 5.0
     CHANCE_DEAD_BAND = 0.03
@@ -187,6 +194,17 @@ class Smoother(object):
             return reading.armor == self._shown.armor and reading.chance == self._shown.chance
         return (abs(reading.armor - self._shown.armor) <= self.ARMOR_DEAD_BAND
                 and abs((reading.chance or 0.0) - (self._shown.chance or 0.0)) <= self.CHANCE_DEAD_BAND)
+
+
+def shown_gun_marker(states_by_type):
+    if not states_by_type:
+        return None
+    from AvatarInputHandler import aih_global_binding
+    from aih_constants import GUN_MARKER_FLAG, GUN_MARKER_TYPE
+
+    flags = aih_global_binding.bindRO(aih_global_binding.BINDING_ID.GUN_MARKERS_FLAGS).__get__(None, None).value
+    client_shown = flags & GUN_MARKER_FLAG.CLIENT_MODE_ENABLED or not flags & GUN_MARKER_FLAG.SERVER_MODE_ENABLED
+    return states_by_type.get(GUN_MARKER_TYPE.CLIENT if client_shown else GUN_MARKER_TYPE.SERVER)
 
 
 def read(gun_marker_state, player_team, piercing_multiplier):

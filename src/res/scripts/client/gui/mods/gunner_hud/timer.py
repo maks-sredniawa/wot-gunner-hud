@@ -36,7 +36,7 @@ class GunnerHud(object):
         self._charge_log = None
         self._pen_view = None
         self._pen_smoother = penetration.Smoother()
-        self._gun_marker_state = None
+        self._gun_marker_states = {}
         self._cooldown = aim.CooldownTracker()
         self._aim_smoother = aim.AimSmoother()
         self._penalty = aim.PenaltyTracker()
@@ -139,7 +139,7 @@ class GunnerHud(object):
             countdown.reset()
         self._charge_log = None
         self._pen_smoother.reset()
-        self._gun_marker_state = None
+        self._gun_marker_states = {}
         self._last_accurate_mode = None
         self._last_penalty = None
         self._cancel_tick()
@@ -237,10 +237,10 @@ class GunnerHud(object):
             event -= self._on_crosshair_changed
         self._crosshair.onGunMarkerStateChanged -= self._on_gun_marker_state
         self._crosshair = None
-        self._gun_marker_state = None
+        self._gun_marker_states = {}
 
-    def _on_gun_marker_state(self, _marker_type, gun_marker_state, *_):
-        self._gun_marker_state = gun_marker_state
+    def _on_gun_marker_state(self, marker_type, gun_marker_state, *_):
+        self._gun_marker_states[marker_type] = gun_marker_state
 
     def _on_crosshair_changed(self, *_):
         try:
@@ -312,9 +312,15 @@ class GunnerHud(object):
             view.show([(stance_charge.format_seconds(seconds), color)])
 
     def _show_penetration(self):
+        player = BigWorld.player()
+        if player is None or not player.isVehicleAlive:
+            self._pen_smoother.reset()
+            self._pen_view.hide()
+            return
         reading = None
-        if self._gun_marker_state is not None:
-            reading = penetration.read(self._gun_marker_state, self._player_team(), self._piercing_multiplier())
+        gun_marker_state = penetration.shown_gun_marker(self._gun_marker_states)
+        if gun_marker_state is not None:
+            reading = penetration.read(gun_marker_state, self._player_team(), self._piercing_multiplier())
         now = BigWorld.time()
         shown = self._pen_smoother.update(reading, now)
         faded = shown is not None and shown.chance == 1.0 and self._pen_smoother.full_for(now) >= FADE_AFTER_SECONDS

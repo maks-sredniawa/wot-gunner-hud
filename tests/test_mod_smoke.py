@@ -716,6 +716,8 @@ class _Vec(object):
 
 
 class PenetrationTest(_StubbedGameTest):
+    CLIENT, SERVER = 1, 2
+    CLIENT_MODE, SERVER_MODE = 2, 4
 
     def setUp(self):
         super(PenetrationTest, self).setUp()
@@ -763,6 +765,21 @@ class PenetrationTest(_StubbedGameTest):
         aih.gun_marker_ctrl = sys.modules['AvatarInputHandler.gun_marker_ctrl'] = types.ModuleType('gun_marker_ctrl')
         aih.gun_marker_ctrl.computePiercingPowerAtDist = lambda pp, dist, max_dist, multiplier: pp[0] * multiplier
         aih.gun_marker_ctrl._CrosshairShotResults = Results
+        self.marker_flags = [self.CLIENT_MODE]
+        flags = self.marker_flags
+
+        class Binding(object):
+            def __get__(self, instance, owner):
+                return _Obj(value=flags[0])
+
+        aih.aih_global_binding = sys.modules['AvatarInputHandler.aih_global_binding'] = types.ModuleType(
+            'aih_global_binding')
+        aih.aih_global_binding.BINDING_ID = _Obj(GUN_MARKERS_FLAGS=7)
+        aih.aih_global_binding.bindRO = lambda binding_id: Binding()
+        sys.modules['aih_constants'] = types.ModuleType('aih_constants')
+        sys.modules['aih_constants'].GUN_MARKER_TYPE = _Obj(CLIENT=self.CLIENT, SERVER=self.SERVER, DUAL_ACC=3)
+        sys.modules['aih_constants'].GUN_MARKER_FLAG = _Obj(CLIENT_MODE_ENABLED=self.CLIENT_MODE,
+                                                            SERVER_MODE_ENABLED=self.SERVER_MODE)
         components = sys.modules['items.components'] = types.ModuleType('items.components')
         components.__path__ = []
         components.component_constants = sys.modules['items.components.component_constants'] = types.ModuleType(
@@ -781,13 +798,13 @@ class PenetrationTest(_StubbedGameTest):
         self.addCleanup(self.mod.fini)
         self.events.onAvatarReady()
 
-    def aim_at(self, team=2, armor=200.0, at=None):
+    def aim_at(self, team=2, armor=200.0, at=None, marker=CLIENT, hp=True):
         plates = [_Obj(dist=0.0, hitAngleCos=1.0, compName='hull',
-                       matInfo=_Obj(kind=1, armor=armor, vehicleDamageFactor=1.0, useHitAngle=True,
-                                    collideOnceOnly=False))]
+                       matInfo=_Obj(kind=1, armor=armor, vehicleDamageFactor=1.0 if hp else 0.0, useHitAngle=True,
+                                    collideOnceOnly=False, extra=None))]
         state = _Obj(collData=_Obj(entity=self.Vehicle(team, plates)), gunInstallationIndex=0,
                      position=_Vec(100.0), direction=_Vec(1.0))
-        self.crosshair.onGunMarkerStateChanged(1, state, None)
+        self.crosshair.onGunMarkerStateChanged(marker, state, None)
         if at is not None:
             self.clock[0] = at
         self.callbacks[-1]()
@@ -832,6 +849,33 @@ class PenetrationTest(_StubbedGameTest):
         self.provider.shared.feedback.getVehicleAttrs = lambda: {'gunPiercing': 1.125}
         self.aim_at(armor=195.0, at=100.1)
         self.assertIn('>100%<', self.aim_at(armor=195.0, at=100.4)[0]['text'])
+
+    def test_hidden_once_your_own_tank_is_destroyed(self):
+        self.assertTrue(self.aim_at(armor=200.0, at=100.0)[0]['visible'])
+        self.player.isVehicleAlive = False
+        self.assertFalse(self.aim_at(armor=200.0, at=100.1)[0]['visible'])
+
+    def test_follows_the_client_marker_while_the_game_shows_it(self):
+        self.marker_flags[0] = self.CLIENT_MODE | self.SERVER_MODE
+        self.aim_at(armor=200.0, at=100.0)
+        self.assertIn('>50%<', self.aim_at(armor=300.0, at=100.1, marker=self.SERVER)[0]['text'])
+
+    def test_follows_the_server_marker_when_only_it_is_shown(self):
+        self.marker_flags[0] = self.SERVER_MODE
+        self.aim_at(armor=200.0, at=100.0, marker=self.SERVER)
+        self.assertIn('>50%<', self.aim_at(armor=300.0, at=100.1)[0]['text'])
+
+    def test_unconfigured_armor_reads_as_unknown_in_grey(self):
+        chance, armor = self.aim_at(armor=None, hp=False)
+        self.assertIn("<font color='#A8A8A8'>?</font>", chance['text'])
+        self.assertIn("<font color='#A8A8A8'>? mm</font>", armor['text'])
+
+    def test_a_modern_he_shell_that_still_hurts_says_he_next_to_its_zero(self):
+        he = _Obj(kind='HE', type=_Obj(mechanics='modern', shieldPenetration=True, maxDamage=400.0))
+        shot = _Obj(shell=he, piercingPower=(200.0, 180.0), maxDistance=720.0)
+        slot = _Obj(isMainInstallation=lambda: True)
+        self.player.getVehicleDescriptor = lambda: _Obj(shot=shot, gunInstallations=[slot])
+        self.assertIn("<font color='#A8A8A8'>0% HE</font>", self.aim_at(armor=300.0)[0]['text'])
 
     def test_hidden_in_artillery_view(self):
         self.crosshair.view_id = 3

@@ -34,14 +34,16 @@ def rounded_armor(armor):
 
 
 def chance_segments(reading, colors):
-    shown = rounded_chance(reading.chance or 0.0)
+    if reading.outcome == penetration.UNKNOWN:
+        return [('?', colors['shellTime'])]
+    shown = rounded_chance(reading.chance)
     if shown == 100:
-        color = colors['loaded']
-    elif shown == 0:
-        color = colors['shellTime'] if reading.is_he else colors['penalty']
-    else:
-        color = colors['loading']
-    return [('%d%%' % shown, color)]
+        return [('100%', colors['loaded'])]
+    if shown > 0:
+        return [('%d%%' % shown, colors['loading'])]
+    if reading.is_he and reading.outcome == penetration.PEN:
+        return [('0% HE', colors['shellTime'])]
+    return [('0%', colors['penalty'])]
 
 
 def armor_segments(reading, colors):

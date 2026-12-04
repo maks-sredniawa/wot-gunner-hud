@@ -23,10 +23,16 @@ def shell(kind=AP, loss=0.0, shield_penetration=False, max_damage=400.0):
                                      maxDamage=max_damage))
 
 
-def plate(armor, angle=0.0, dist=0.0, hp=True, part='hull', kind=1, once=False, use_angle=True):
+def plate(armor, angle=0.0, dist=0.0, hp=True, part='hull', kind=1, once=False, use_angle=True, extra=None):
     return _Obj(dist=dist, hitAngleCos=math.cos(math.radians(angle)), compName=part,
                 matInfo=_Obj(kind=kind, armor=armor, vehicleDamageFactor=1.0 if hp else 0.0, useHitAngle=use_angle,
-                             collideOnceOnly=once))
+                             collideOnceOnly=once, extra=extra))
+
+
+def unconfigured(dist=0.0, kind=9):
+    hit = plate(0.0, dist=dist, hp=False, kind=kind)
+    hit.matInfo.armor = None
+    return hit
 
 
 def nothing(dist=0.0, part='hull'):
@@ -92,7 +98,29 @@ class AnalyseTest(unittest.TestCase):
     def test_unconfigured_armor_is_unknown(self):
         hit = plate(100.0)
         hit.matInfo.armor = None
-        self.assertEqual(read([hit]).outcome, UNKNOWN)
+        self.assertEqual(read([hit]), Reading(None, None, UNKNOWN, False))
+
+    def test_walks_past_unconfigured_armor_to_the_plate_behind(self):
+        reading = read([unconfigured(), plate(200.0, dist=0.3)])
+        self.assertEqual((reading.outcome, reading.armor), (PEN, 200.0))
+        self.assertAlmostEqual(reading.chance, 0.5)
+
+    def test_unconfigured_armor_stays_unknown_where_the_plate_behind_stops_the_shell(self):
+        self.assertEqual(read([unconfigured(), plate(300.0, dist=0.3)]).outcome, UNKNOWN)
+
+    def test_unconfigured_armor_stays_unknown_through_a_ricochet(self):
+        self.assertEqual(read([unconfigured(), plate(50.0, angle=75.0, dist=0.3)]).outcome, UNKNOWN)
+
+    def test_a_module_behind_unconfigured_armor_turns_it_back_into_no_damage(self):
+        self.assertEqual(read([unconfigured(), nothing(dist=0.3)]).outcome, NO_DAMAGE)
+
+    def test_a_module_reached_behind_unconfigured_armor_turns_it_back_into_no_damage(self):
+        reading = read([unconfigured(), plate(20.0, dist=0.3, hp=False, extra='engine')])
+        self.assertEqual(reading.outcome, NO_DAMAGE)
+
+    def test_an_ap_shell_can_ricochet_off_a_later_plate(self):
+        reading = read([plate(10.0, hp=False), plate(50.0, angle=75.0, dist=0.5)])
+        self.assertEqual(reading.outcome, RICOCHET)
 
     def test_heat_loses_power_across_the_gap(self):
         heat = shell(HEAT, loss=0.1)
