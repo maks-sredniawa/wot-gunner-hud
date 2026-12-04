@@ -58,6 +58,12 @@ def armor_segments(reading, colors):
     return [('%d' % rounded_armor(reading.armor), colors['count']), (' mm', colors['shellTime'])]
 
 
+def penetration_text(reading):
+    colors = dict((name, name) for name in ('loaded', 'loading', 'penalty', 'shellTime', 'count'))
+    chance = ''.join(part for part, _ in chance_segments(reading, colors))
+    return '%s %s' % (chance, ''.join(part for part, _ in armor_segments(reading, colors)))
+
+
 class PenetrationView(object):
 
     def __init__(self, settings, on_moved):

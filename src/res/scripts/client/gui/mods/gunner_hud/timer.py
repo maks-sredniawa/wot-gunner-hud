@@ -8,7 +8,7 @@ from skeletons.gui.battle_session import IBattleSessionProvider
 
 from . import aim, config, gun_cooling, penetration, schedule, stance_charge
 from .aim_view import AimBarView
-from .penetration_view import ALPHA, FADED_ALPHA, FADE_AFTER_SECONDS, PenetrationView
+from .penetration_view import ALPHA, FADED_ALPHA, FADE_AFTER_SECONDS, PenetrationView, penetration_text
 from .view import CHARGE_ALIASES, PanelView, format_cooling, format_magazine, format_segments
 
 TICK_SECONDS = 0.1
@@ -36,6 +36,7 @@ class GunnerHud(object):
         self._charge_log = None
         self._pen_view = None
         self._pen_smoother = penetration.Smoother()
+        self._pen_log = None
         self._gun_marker_states = {}
         self._cooldown = aim.CooldownTracker()
         self._aim_smoother = aim.AimSmoother()
@@ -325,6 +326,18 @@ class GunnerHud(object):
         shown = self._pen_smoother.update(reading, now)
         faded = shown is not None and shown.chance == 1.0 and self._pen_smoother.full_for(now) >= FADE_AFTER_SECONDS
         self._pen_view.show(shown, FADED_ALPHA if faded else ALPHA)
+        self._log_penetration(shown, reading, gun_marker_state)
+
+    def _log_penetration(self, shown, reading, gun_marker_state):
+        text = None if shown is None else penetration_text(shown)
+        if text == self._pen_log or text is None:
+            self._pen_log = text
+            return
+        self._pen_log = text
+        reticle = 'none' if gun_marker_state is None else penetration.game_reticle(
+            gun_marker_state, self._player_team(), self._piercing_multiplier())
+        LOG_NOTE('[gunner_hud] penetration shown %s, now %s, game reticle %s'
+                 % (text, 'none' if reading is None else penetration_text(reading), reticle))
 
     def _player_team(self):
         return self._sessionProvider.getArenaDP().getNumberOfTeam()

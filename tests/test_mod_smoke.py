@@ -754,6 +754,10 @@ class PenetrationTest(_StubbedGameTest):
             def _shouldRicochet(cls, shell, cos, mat):
                 return False
 
+            @classmethod
+            def getShotResult(cls, state, team, multiplier):
+                return 3
+
         self.Vehicle = Vehicle
         sys.modules['Vehicle'] = types.ModuleType('Vehicle')
         sys.modules['Vehicle'].Vehicle = Vehicle
@@ -819,6 +823,16 @@ class PenetrationTest(_StubbedGameTest):
         self.assertIn("<font color='#FCAF1A'>50%</font>", chance['text'])
         self.assertIn("<font color='#D8D8D8'>200</font><font color='#A8A8A8'> mm</font>", armor['text'])
         self.assertEqual((chance['x'], chance['y'], armor['x'], armor['y']), (-30, -61, 36, -61))
+
+    def test_logs_each_change_of_the_row_beside_the_game_reticle(self):
+        timer_module = sys.modules['gui.mods.gunner_hud.timer']
+        notes = []
+        original = timer_module.LOG_NOTE
+        timer_module.LOG_NOTE = notes.append
+        self.addCleanup(setattr, timer_module, 'LOG_NOTE', original)
+        self.aim_at(armor=200.0, at=100.0)
+        self.aim_at(armor=201.0, at=100.1)
+        self.assertEqual(notes, ['[gunner_hud] penetration shown 50% 200 mm, now 50% 200 mm, game reticle orange'])
 
     def test_hidden_on_allies_and_without_a_target(self):
         self.assertFalse(self.aim_at(team=1)[0]['visible'])

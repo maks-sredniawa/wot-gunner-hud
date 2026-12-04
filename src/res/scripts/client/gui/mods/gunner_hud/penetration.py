@@ -207,6 +207,16 @@ def shown_gun_marker(states_by_type):
     return states_by_type.get(GUN_MARKER_TYPE.CLIENT if client_shown else GUN_MARKER_TYPE.SERVER)
 
 
+RETICLE_COLORS = {1: 'white', 2: 'red', 3: 'orange', 4: 'green'}
+
+
+def game_reticle(gun_marker_state, player_team, piercing_multiplier):
+    from AvatarInputHandler import gun_marker_ctrl
+
+    result = gun_marker_ctrl._CrosshairShotResults.getShotResult(gun_marker_state, player_team, piercing_multiplier)
+    return RETICLE_COLORS.get(result, str(result))
+
+
 def read(gun_marker_state, player_team, piercing_multiplier):
     """Mirrors _CrosshairShotResults.getShotResult's setup; None where the reticle stays white."""
     import BigWorld
