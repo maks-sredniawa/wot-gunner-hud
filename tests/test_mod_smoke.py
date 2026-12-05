@@ -759,6 +759,7 @@ class PenetrationTest(_StubbedGameTest):
                 return 3
 
         self.Vehicle = Vehicle
+        self.Results = Results
         sys.modules['Vehicle'] = types.ModuleType('Vehicle')
         sys.modules['Vehicle'].Vehicle = Vehicle
         sys.modules['DestructibleEntity'] = types.ModuleType('DestructibleEntity')
@@ -860,10 +861,16 @@ class PenetrationTest(_StubbedGameTest):
     def test_too_thick_is_red(self):
         self.assertIn("color='#FF5247'><b>0%</b>", self.aim_at(armor=300.0)[0]['text'])
 
-    def test_a_word_alone_moves_up_to_the_top_line(self):
+    def test_no_damage_sits_under_the_millimetres_the_shell_went_through(self):
         chance, armor = self.aim_at(armor=20.0, hp=False)
         self.assertIn("size='20' color='#FF5247'><b>20</b>", armor['text'])
         self.assertIn("size='15' color='#FF5247'><b>no damage</b>", chance['text'])
+
+    def test_a_word_alone_moves_up_to_the_top_line(self):
+        self.Results._shouldRicochet = classmethod(lambda cls, shell, cos, mat: True)
+        chance, armor = self.aim_at(armor=50.0)
+        self.assertIn("size='15' color='#FF5247'><b>ricochet</b>", armor['text'])
+        self.assertFalse(chance['visible'])
 
     def test_uses_the_gun_piercing_bonus(self):
         self.assertIn('>60%<', self.aim_at(armor=195.0, at=100.0)[0]['text'])
@@ -1287,11 +1294,9 @@ class AimTimerTest(_StubbedGameTest):
         config = sys.modules['gui.mods.gunner_hud.config']
         settings = self.mod._timer.settings
         settings['x'], settings['y'] = 0, 60
-        settings['penetration']['x'], settings['penetration']['y'] = 0, 34
         config.save(settings)
         loaded = config.load()
         self.assertEqual((loaded['x'], loaded['y']), (0, 80))
-        self.assertEqual((loaded['penetration']['x'], loaded['penetration']['y']), (0, 30))
         settings['x'], settings['y'] = 5, 141
         config.save(settings)
         self.assertEqual((config.load()['x'], config.load()['y']), (5, 141))

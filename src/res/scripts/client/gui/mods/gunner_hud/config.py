@@ -11,8 +11,8 @@ LEGACY_CONFIG_PATH = os.path.join('mods', 'configs', 'autoloader_timer', 'config
 VIEW_POSITION_KEYS = ('sniper', 'strategic')
 # Defaults that 0.6.x and 0.7.0 wrote into every saved config; they are dropped so those views follow arcade again.
 FORMER_AIM_VIEW_DEFAULTS = {'sniper': {'x': 120, 'y': 60}, 'strategic': {'x': 180, 'y': 70}}
-# Earlier defaults that every saved config holds; a config still on one moves to the current default.
-FORMER_POSITIONS = (((), {'x': 0, 'y': 60}), (('penetration',), {'x': 0, 'y': 34}))
+# 0.8.x and earlier saved the panel's default into every config; one still on it moves to the current default.
+FORMER_POSITIONS = (((), {'x': 0, 'y': 60}),)
 
 DEFAULTS = {
     'enabled': True,
