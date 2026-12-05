@@ -824,7 +824,7 @@ class PenetrationTest(_StubbedGameTest):
         self.assertIn("size='20' color='#FCAF1A'><b>200</b>", armor['text'])
         self.assertIn("size='15' color='#FCAF1A'><b>50%</b>", chance['text'])
         self.assertEqual((armor['x'], armor['y'], chance['x'], chance['y']), (0, -65, 0, -45))
-        self.assertEqual(armor['glowfilter']['strength'], 6)
+        self.assertNotIn('glowfilter', armor)
 
     def test_logs_each_change_of_the_row_beside_the_game_reticle(self):
         timer_module = sys.modules['gui.mods.gunner_hud.timer']

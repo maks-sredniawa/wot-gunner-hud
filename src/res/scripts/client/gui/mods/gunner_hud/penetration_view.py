@@ -14,8 +14,6 @@ BOTTOM = _PREFIX + '2Bottom'
 BIG_SIZE_STEP = 6
 SMALL_SIZE_STEP = 1
 
-_OUTLINE = {'color': 0x000000, 'alpha': 1.0, 'blurX': 4, 'blurY': 4, 'strength': 6, 'quality': 2}
-
 
 def rounded_chance(chance):
     if chance <= 0.0:
@@ -72,7 +70,7 @@ class PenetrationView(object):
         self._reading = None
         for alias in (TOP, BOTTOM):
             props = {'text': '', 'isHtml': True, 'visible': False, 'alignX': COMPONENT_ALIGN.CENTER,
-                     'alignY': COMPONENT_ALIGN.CENTER, 'glowfilter': _OUTLINE, 'drag': True}
+                     'alignY': COMPONENT_ALIGN.CENTER, 'drag': True}
             g_guiFlash.createComponent(alias, COMPONENT_TYPE.LABEL, props)
             self._shown[alias] = dict(props)
         COMPONENT_EVENT.UPDATED += self._on_component_updated
