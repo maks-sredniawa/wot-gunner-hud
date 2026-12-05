@@ -8,15 +8,13 @@ from . import penetration
 from .view import dragged_offset, view_offset
 
 _PREFIX = 'maksforgeGunnerHudPen'
-CHANCE = _PREFIX + 'Chance'
-ARMOR = _PREFIX + 'Armor'
-_LABEL_OFFSETS = {CHANCE: (-30, 0), ARMOR: (36, 0)}
+TOP = _PREFIX + '1Top'
+BOTTOM = _PREFIX + '2Bottom'
 
-ALPHA = 0.9
-FADED_ALPHA = 0.35
-FADE_AFTER_SECONDS = 0.3
+BIG_SIZE_STEP = 6
+SMALL_SIZE_STEP = 1
 
-_SHADOW = {'color': 0x000000, 'alpha': 0.8, 'blurX': 2, 'blurY': 2, 'strength': 2, 'quality': 2}
+_OUTLINE = {'color': 0x000000, 'alpha': 1.0, 'blurX': 4, 'blurY': 4, 'strength': 6, 'quality': 2}
 
 
 def rounded_chance(chance):
@@ -33,35 +31,34 @@ def rounded_armor(armor):
     return int(round(armor / 5.0)) * 5
 
 
-def chance_segments(reading, colors):
-    if reading.outcome == penetration.UNKNOWN:
-        return [('?', colors['shellTime'])]
-    shown = rounded_chance(reading.chance)
-    if shown == 100:
-        return [('100%', colors['loaded'])]
-    if shown > 0:
-        return [('%d%%' % shown, colors['loading'])]
-    if reading.is_he and reading.outcome == penetration.PEN:
-        return [('0% HE', colors['shellTime'])]
-    return [('0%', colors['penalty'])]
+def verdict_color(shown_chance, colors):
+    if shown_chance == 100:
+        return colors['loaded']
+    if shown_chance > 0:
+        return colors['loading']
+    return colors['penalty']
 
 
-def armor_segments(reading, colors):
+def lines(reading, colors):
     if reading.outcome == penetration.RICOCHET:
-        return [('ricochet', colors['shellTime'])]
-    if reading.outcome == penetration.NO_DAMAGE and reading.armor is None:
-        return [('no damage', colors['shellTime'])]
+        return ('ricochet', colors['penalty'], False), None
+    if reading.outcome == penetration.UNKNOWN:
+        return ('?', colors['shellTime'], True), None
     if reading.outcome == penetration.NO_DAMAGE:
-        return [('%d' % rounded_armor(reading.armor), colors['count']), (' mm, no damage', colors['shellTime'])]
-    if reading.armor is None:
-        return [('? mm', colors['shellTime'])]
-    return [('%d' % rounded_armor(reading.armor), colors['count']), (' mm', colors['shellTime'])]
+        if reading.armor is None:
+            return ('no damage', colors['penalty'], False), None
+        return ('%d' % rounded_armor(reading.armor), colors['penalty'], True), ('no damage', colors['penalty'], False)
+    shown = rounded_chance(reading.chance)
+    armor = '?' if reading.armor is None else '%d' % rounded_armor(reading.armor)
+    if reading.is_he and shown == 0:
+        return (armor, colors['count'], True), ('0% HE', colors['shellTime'], False)
+    color = verdict_color(shown, colors)
+    return (armor, color, True), ('%d%%' % shown, color, False)
 
 
 def penetration_text(reading):
     colors = dict((name, name) for name in ('loaded', 'loading', 'penalty', 'shellTime', 'count'))
-    chance = ''.join(part for part, _ in chance_segments(reading, colors))
-    return '%s %s' % (chance, ''.join(part for part, _ in armor_segments(reading, colors)))
+    return ' / '.join(line[0] for line in lines(reading, colors) if line is not None)
 
 
 class PenetrationView(object):
@@ -73,10 +70,9 @@ class PenetrationView(object):
         self._view_id = None
         self._shown = {}
         self._reading = None
-        self._alpha = ALPHA
-        for alias in (CHANCE, ARMOR):
+        for alias in (TOP, BOTTOM):
             props = {'text': '', 'isHtml': True, 'visible': False, 'alignX': COMPONENT_ALIGN.CENTER,
-                     'alignY': COMPONENT_ALIGN.CENTER, 'glowfilter': _SHADOW, 'drag': True}
+                     'alignY': COMPONENT_ALIGN.CENTER, 'glowfilter': _OUTLINE, 'drag': True}
             g_guiFlash.createComponent(alias, COMPONENT_TYPE.LABEL, props)
             self._shown[alias] = dict(props)
         COMPONENT_EVENT.UPDATED += self._on_component_updated
@@ -92,31 +88,37 @@ class PenetrationView(object):
             return
         self._anchor = (x, y)
         self._view_id = view_id
-        self.show(self._reading, self._alpha)
+        self.show(self._reading)
 
     def hide(self):
         self.show(None)
 
-    def show(self, reading, alpha=ALPHA):
+    def show(self, reading):
         self._reading = reading
-        self._alpha = alpha
         if reading is None or self._view_id == CROSSHAIR_VIEW_ID.STRATEGIC:
             for alias in self._shown:
                 self._update(alias, {'visible': False})
             return
-        colors = self._settings['colors']
-        self._show_label(CHANCE, chance_segments(reading, colors), alpha)
-        self._show_label(ARMOR, armor_segments(reading, colors), alpha)
+        top, bottom = lines(reading, self._settings['colors'])
+        self._show_label(TOP, top)
+        self._show_label(BOTTOM, bottom)
 
-    def _show_label(self, alias, segments, alpha):
-        text = ''.join("<font color='#%s'>%s</font>" % (color, part) for part, color in segments)
-        html = "<font face='$FieldFont' size='%d'>%s</font>" % (self._settings['fontSize'], text)
+    def _show_label(self, alias, line):
+        if line is None:
+            self._update(alias, {'visible': False})
+            return
+        text, color, is_big = line
+        size = self._settings['fontSize'] + (BIG_SIZE_STEP if is_big else SMALL_SIZE_STEP)
+        html = "<font face='$FieldFont' size='%d' color='#%s'><b>%s</b></font>" % (size, color, text)
         x, y = self._position(alias)
-        self._update(alias, {'visible': True, 'text': html, 'alpha': alpha, 'x': x, 'y': y})
+        self._update(alias, {'visible': True, 'text': html, 'x': x, 'y': y})
+
+    def _label_offset(self, alias):
+        return (0, 0) if alias == TOP else (0, self._settings['fontSize'] + BIG_SIZE_STEP)
 
     def _position(self, alias):
         offset = view_offset(self._settings['penetration'], self._view_id)
-        dx, dy = _LABEL_OFFSETS[alias]
+        dx, dy = self._label_offset(alias)
         return (self._anchor[0] + offset['x'] + dx, self._anchor[1] + offset['y'] + dy)
 
     def _update(self, alias, props):
@@ -127,12 +129,12 @@ class PenetrationView(object):
             g_guiFlash.updateComponent(alias, changed)
 
     def _on_component_updated(self, alias, props):
-        if alias not in _LABEL_OFFSETS or 'x' not in props or 'y' not in props:
+        if alias not in self._shown or 'x' not in props or 'y' not in props:
             return
-        dx, dy = _LABEL_OFFSETS[alias]
+        dx, dy = self._label_offset(alias)
         self._shown[alias].update(x=props['x'], y=props['y'])
         offset = dragged_offset(self._settings['penetration'], self._view_id)
         offset['x'] = int(props['x']) - dx - self._anchor[0]
         offset['y'] = int(props['y']) - dy - self._anchor[1]
         self._on_moved()
-        self.show(self._reading, self._alpha)
+        self.show(self._reading)

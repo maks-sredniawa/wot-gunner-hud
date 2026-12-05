@@ -8,7 +8,7 @@ from skeletons.gui.battle_session import IBattleSessionProvider
 
 from . import aim, config, gun_cooling, penetration, schedule, stance_charge
 from .aim_view import AimBarView
-from .penetration_view import ALPHA, FADED_ALPHA, FADE_AFTER_SECONDS, PenetrationView, penetration_text
+from .penetration_view import PenetrationView, penetration_text
 from .view import CHARGE_ALIASES, PanelView, format_cooling, format_magazine, format_segments
 
 TICK_SECONDS = 0.1
@@ -324,8 +324,7 @@ class GunnerHud(object):
             reading = penetration.read(gun_marker_state, self._player_team(), self._piercing_multiplier())
         now = BigWorld.time()
         shown = self._pen_smoother.update(reading, now)
-        faded = shown is not None and shown.chance == 1.0 and self._pen_smoother.full_for(now) >= FADE_AFTER_SECONDS
-        self._pen_view.show(shown, FADED_ALPHA if faded else ALPHA)
+        self._pen_view.show(shown)
         self._log_penetration(shown, reading, gun_marker_state)
 
     def _log_penetration(self, shown, reading, gun_marker_state):

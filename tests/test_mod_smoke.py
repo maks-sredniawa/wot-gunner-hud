@@ -310,11 +310,11 @@ class ModSmokeTest(_StubbedGameTest):
         self.assertIn("<font color='#D8D8D8'>1/3</font>", text)
         self.assertTrue(text.endswith("<font color='#D8D8D8'>100</font></font>"))
         self.assertIn("<font color='#FCAF1A'>4.0</font>", text)
-        self.assertEqual((self.label()['x'], self.label()['y']), (0, -35))
+        self.assertEqual((self.label()['x'], self.label()['y']), (0, -15))
         self.assertIn("<font color='#D8D8D8'>14.8</font>", text)
 
         self.crosshair.move_to(1280, 720)
-        self.assertEqual((self.label()['x'], self.label()['y']), (0, 60))
+        self.assertEqual((self.label()['x'], self.label()['y']), (0, 80))
         self.assertTrue(os.path.isfile(os.path.join('mods', 'configs', 'gunner_hud', 'config.json')))
 
         chat_ctrl = sys.modules['gui.battle_control.controllers.chat_cmd_ctrl'].ChatCommandsController
@@ -356,11 +356,11 @@ class ModSmokeTest(_StubbedGameTest):
         new.position = (1280, 720)
         self.provider.shared.crosshair = new
         self.events.onAvatarReady()
-        self.assertEqual(self.label_position(), (0, 60))
+        self.assertEqual(self.label_position(), (0, 80))
         new.move_to(1300, 720)
-        self.assertEqual(self.label_position(), (20, 60))
+        self.assertEqual(self.label_position(), (20, 80))
         old.move_to(1280, 900)
-        self.assertEqual(self.label_position(), (20, 60))
+        self.assertEqual(self.label_position(), (20, 80))
         self.assertEqual(self.crosshair_handlers(old), [[], [], [], []])
 
         mod.fini()
@@ -381,16 +381,16 @@ class ModSmokeTest(_StubbedGameTest):
         self.crosshair.position = (1280, 720)
         self.events.onAvatarReady()
         self.switch_view(2)
-        self.assertEqual(self.label_position(), (0, 60))
+        self.assertEqual(self.label_position(), (0, 80))
         self.assertNotIn('sniper', mod._timer.settings)
 
         self.drag_panel(40, 200)
         self.assertEqual(mod._timer.settings['sniper'], {'x': 40, 'y': 200})
-        self.assertEqual((mod._timer.settings['x'], mod._timer.settings['y']), (0, 60))
+        self.assertEqual((mod._timer.settings['x'], mod._timer.settings['y']), (0, 80))
         self.assertEqual(sys.modules['gui.mods.gunner_hud.config'].load()['sniper'], {'x': 40, 'y': 200})
 
         self.switch_view(1)
-        self.assertEqual(self.label_position(), (0, 60))
+        self.assertEqual(self.label_position(), (0, 80))
         self.switch_view(2)
         self.assertEqual(self.label_position(), (40, 200))
 
@@ -815,14 +815,15 @@ class PenetrationTest(_StubbedGameTest):
         return self.labels()
 
     def labels(self):
-        return (self.guiflash.components['maksforgeGunnerHudPenChance'],
-                self.guiflash.components['maksforgeGunnerHudPenArmor'])
+        return (self.guiflash.components['maksforgeGunnerHudPen2Bottom'],
+                self.guiflash.components['maksforgeGunnerHudPen1Top'])
 
-    def test_shows_the_chance_left_and_the_armor_right_under_the_crosshair(self):
+    def test_stacks_the_armor_over_the_chance_under_the_dot(self):
         chance, armor = self.aim_at(armor=200.0)
-        self.assertIn("<font color='#FCAF1A'>50%</font>", chance['text'])
-        self.assertIn("<font color='#D8D8D8'>200</font><font color='#A8A8A8'> mm</font>", armor['text'])
-        self.assertEqual((chance['x'], chance['y'], armor['x'], armor['y']), (-30, -61, 36, -61))
+        self.assertIn("size='20' color='#FCAF1A'><b>200</b>", armor['text'])
+        self.assertIn("size='15' color='#FCAF1A'><b>50%</b>", chance['text'])
+        self.assertEqual((armor['x'], armor['y'], chance['x'], chance['y']), (0, -65, 0, -45))
+        self.assertEqual(armor['glowfilter']['strength'], 6)
 
     def test_logs_each_change_of_the_row_beside_the_game_reticle(self):
         timer_module = sys.modules['gui.mods.gunner_hud.timer']
@@ -832,7 +833,7 @@ class PenetrationTest(_StubbedGameTest):
         self.addCleanup(setattr, timer_module, 'LOG_NOTE', original)
         self.aim_at(armor=200.0, at=100.0)
         self.aim_at(armor=201.0, at=100.1)
-        self.assertEqual(notes, ['[gunner_hud] penetration shown 50% 200 mm, now 50% 200 mm, game reticle orange'])
+        self.assertEqual(notes, ['[gunner_hud] penetration shown 200 / 50%, now 200 / 50%, game reticle orange'])
 
     def test_hidden_on_allies_and_without_a_target(self):
         self.assertFalse(self.aim_at(team=1)[0]['visible'])
@@ -849,14 +850,20 @@ class PenetrationTest(_StubbedGameTest):
         self.callbacks[-1]()
         self.assertFalse(self.labels()[0]['visible'])
 
-    def test_a_sure_penetration_is_green_and_fades_once_it_has_held(self):
-        chance, _ = self.aim_at(armor=100.0, at=100.0)
-        self.assertIn("<font color='#C7FE48'>100%</font>", chance['text'])
-        self.assertEqual(chance['alpha'], 0.9)
-        self.assertEqual(self.aim_at(armor=100.0, at=100.4)[0]['alpha'], 0.35)
+    def test_a_sure_penetration_is_green_and_stays_bright(self):
+        self.aim_at(armor=100.0, at=100.0)
+        chance, armor = self.aim_at(armor=100.0, at=101.0)
+        self.assertIn("color='#C7FE48'><b>100%</b>", chance['text'])
+        self.assertIn("color='#C7FE48'><b>100</b>", armor['text'])
+        self.assertNotIn('alpha', chance)
 
     def test_too_thick_is_red(self):
-        self.assertIn("<font color='#FF5247'>0%</font>", self.aim_at(armor=300.0)[0]['text'])
+        self.assertIn("color='#FF5247'><b>0%</b>", self.aim_at(armor=300.0)[0]['text'])
+
+    def test_a_word_alone_moves_up_to_the_top_line(self):
+        chance, armor = self.aim_at(armor=20.0, hp=False)
+        self.assertIn("size='20' color='#FF5247'><b>20</b>", armor['text'])
+        self.assertIn("size='15' color='#FF5247'><b>no damage</b>", chance['text'])
 
     def test_uses_the_gun_piercing_bonus(self):
         self.assertIn('>60%<', self.aim_at(armor=195.0, at=100.0)[0]['text'])
@@ -881,15 +888,17 @@ class PenetrationTest(_StubbedGameTest):
 
     def test_unconfigured_armor_reads_as_unknown_in_grey(self):
         chance, armor = self.aim_at(armor=None, hp=False)
-        self.assertIn("<font color='#A8A8A8'>?</font>", chance['text'])
-        self.assertIn("<font color='#A8A8A8'>? mm</font>", armor['text'])
+        self.assertIn("color='#A8A8A8'><b>?</b>", armor['text'])
+        self.assertFalse(chance['visible'])
 
     def test_a_modern_he_shell_that_still_hurts_says_he_next_to_its_zero(self):
         he = _Obj(kind='HE', type=_Obj(mechanics='modern', shieldPenetration=True, maxDamage=400.0))
         shot = _Obj(shell=he, piercingPower=(200.0, 180.0), maxDistance=720.0)
         slot = _Obj(isMainInstallation=lambda: True)
         self.player.getVehicleDescriptor = lambda: _Obj(shot=shot, gunInstallations=[slot])
-        self.assertIn("<font color='#A8A8A8'>0% HE</font>", self.aim_at(armor=300.0)[0]['text'])
+        chance, armor = self.aim_at(armor=300.0)
+        self.assertIn("color='#A8A8A8'><b>0% HE</b>", chance['text'])
+        self.assertIn("color='#D8D8D8'><b>300</b>", armor['text'])
 
     def test_hidden_in_artillery_view(self):
         self.crosshair.view_id = 3
@@ -1274,6 +1283,19 @@ class AimTimerTest(_StubbedGameTest):
         self.assertNotIn('sniper', loaded['aimTimer'])
         self.assertEqual(loaded['aimTimer']['strategic'], {'x': 200, 'y': 10})
 
+    def test_former_default_positions_move_to_the_new_ones_but_chosen_ones_stay(self):
+        config = sys.modules['gui.mods.gunner_hud.config']
+        settings = self.mod._timer.settings
+        settings['x'], settings['y'] = 0, 60
+        settings['penetration']['x'], settings['penetration']['y'] = 0, 34
+        config.save(settings)
+        loaded = config.load()
+        self.assertEqual((loaded['x'], loaded['y']), (0, 80))
+        self.assertEqual((loaded['penetration']['x'], loaded['penetration']['y']), (0, 30))
+        settings['x'], settings['y'] = 5, 141
+        config.save(settings)
+        self.assertEqual((config.load()['x'], config.load()['y']), (5, 141))
+
     def test_alphabetical_creation_order_stacks_the_fill_above_the_track(self):
         aim_view = sys.modules['gui.mods.gunner_hud.aim_view']
         aliases = [alias for alias in self.guiflash.components if alias.startswith('maksforgeGunnerHudAim')]
@@ -1387,7 +1409,7 @@ class SettingsWindowTest(_StubbedGameTest):
 
         saved = self.saved()
         self.assertEqual((saved['fontSize'], saved['aimTimer']['enabled'], saved['hideWhenFull']), (18, False, True))
-        self.assertEqual((saved['x'], saved['y'], saved['aimTimer']['x']), (0, 60, 150))
+        self.assertEqual((saved['x'], saved['y'], saved['aimTimer']['x']), (0, 80, 150))
 
         self.change(aimTimer=True)
         self.assertTrue(self.aim_parts())

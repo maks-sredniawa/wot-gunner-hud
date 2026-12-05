@@ -190,13 +190,6 @@ class SmootherTest(unittest.TestCase):
         self.assertIsNotNone(self.smoother.update(None, 0.3))
         self.assertIsNone(self.smoother.update(None, 0.5))
 
-    def test_counts_how_long_a_sure_penetration_has_held(self):
-        self.smoother.update(reading(1.0, 90.0), 1.0)
-        self.smoother.update(reading(1.0, 92.0), 1.5)
-        self.assertAlmostEqual(self.smoother.full_for(1.5), 0.5)
-        self.smoother.update(reading(0.3, 200.0), 1.6)
-        self.assertEqual(self.smoother.full_for(1.6), 0.0)
-
 
 if __name__ == '__main__':
     unittest.main()

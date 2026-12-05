@@ -147,7 +147,6 @@ class Smoother(object):
         self._last_seen = None
         self._candidate = None
         self._candidate_since = None
-        self._full_since = None
 
     def update(self, reading, now):
         if reading is None:
@@ -169,15 +168,7 @@ class Smoother(object):
             return self._show(reading, now)
         return self._shown
 
-    def full_for(self, now):
-        return 0.0 if self._full_since is None else now - self._full_since
-
     def _show(self, reading, now):
-        if reading.chance == 1.0:
-            if self._shown is None or self._shown.chance != 1.0:
-                self._full_since = now
-        else:
-            self._full_since = None
         self._shown = reading
         self._candidate = None
         return reading

@@ -93,18 +93,18 @@ The seconds assume you keep doing what you're doing now: they count the passive 
 
 ## Penetration estimate
 
-A row just under the crosshair estimates what your loaded shell does where the gun points (the centre of the aiming circle), on every enemy tank and on the destructible objects the game's reticle colours too:
+Two bold lines just under the gun-marker dot estimate what your loaded shell does where the gun points (the centre of the aiming circle), on every enemy tank and on the destructible objects the game's reticle colours too. Both take the verdict's colour: green for a sure penetration, amber for a maybe, red for none.
 
-- **Left**, the chance that the shot does HP damage. It's `0%` where the game's own reticle turns red and `100%` where it turns green, and runs straight between the two across the game's orange band, in 5% steps. Green at `100%`, amber in between, red at `0%`.
-- **Right**, the armor the shell must get through to reach a plate that loses HP: every layer on the way with its angle counted in (normalisation and overmatch included), spaced armor, screens and tracks in front added up, and penetration lost with distance already taken off your shell's value. A HEAT shell's air gaps are counted as the penetration they cost.
-- `ricochet` when the shell bounces off a plate before it reaches HP armor (a HEAT shell only off the first one), and `no damage` when it's used up in spaced armor, a track or the gun before it reaches HP armor (with the millimetres it went through, if any), or the target is past your shell's maximum range.
+- **Top, large**, the millimetres of armor the shell must get through to reach a plate that loses HP: every layer on the way with its angle counted in (normalisation and overmatch included), spaced armor, screens and tracks in front added up, and penetration lost with distance already taken off your shell's value. A HEAT shell's air gaps are counted as the penetration they cost.
+- **Below it**, the chance that the shot does HP damage. It's `0%` where the game's own reticle turns red and `100%` where it turns green, and runs straight between the two across the game's orange band, in 5% steps.
+- `ricochet` when the shell bounces off a plate before it reaches HP armor (a HEAT shell only off the first one), and `no damage` when it's used up in spaced armor, a track or the gun before it reaches HP armor, or the target is past your shell's maximum range. `no damage` sits under the millimetres the shell went through, if any; a word on its own takes the top line.
 - `?` in grey where the game can't tell either: a layer whose armor the game has no value for, with nothing behind it that the shell gets through. The game's reticle stays white there.
 
 The numbers come from the same calculation the game runs for its reticle colour, with your gun's penetration bonuses included. They're estimates: the server rolls the real penetration, and the shot can land anywhere in the aiming circle, not just its centre.
 
-HE shells (the current kind, which damage through spaced armor) show the chance to penetrate. Where the shell reaches HP armor without penetrating it reads `0% HE` in grey, because a non-penetrating HE shell usually still does some damage. Past your shell's maximum range it reads `no damage`, even though the game's reticle stays orange for HE there: the shell never gets that far.
+HE shells (the current kind, which damage through spaced armor) show the chance to penetrate. Where the shell reaches HP armor without penetrating it reads `0% HE` in grey under grey millimetres, because a non-penetrating HE shell usually still does some damage. Past your shell's maximum range it reads `no damage`, even though the game's reticle stays orange for HE there: the shell never gets that far.
 
-It hides on allies, wrecks and anything else the game's reticle doesn't colour, in artillery view, and once your own tank is destroyed. With the server reticle on, it reads the client reticle while the game shows that too, and the server one when it's shown alone. When the aim point leaves a target, the row stays 0.3 s and then hides. A worse reading shows at once and a better one after it has held 0.3 s, so sweeping across a plate edge doesn't make it flicker. A sure penetration fades back after 0.3 s, like the aim timer's `100%`. Turn it off with `penetration.enabled` or on the settings page.
+It hides on allies, wrecks and anything else the game's reticle doesn't colour, in artillery view, and once your own tank is destroyed. With the server reticle on, it reads the client reticle while the game shows that too, and the server one when it's shown alone. When the aim point leaves a target, the row stays 0.3 s and then hides. A worse reading shows at once and a better one after it has held 0.3 s, so sweeping across a plate edge doesn't make it flicker. It never fades, so a sure penetration stays as easy to see as a maybe. Turn it off with `penetration.enabled` or on the settings page.
 
 If you already run another armor calculator, turn one of them off: both draw at about the same spot.
 
@@ -145,15 +145,15 @@ The game writes `mods/configs/gunner_hud/config.json` the first time it starts w
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Turns the mod off without uninstalling it |
-| `x`, `y` | `0`, `60` | The panel's offset from the crosshair, which it follows frame by frame. Once you drag the panel in sniper or artillery view, a `sniper` or `strategic` key with its own `x`, `y` appears; until then that view uses these arcade values. |
-| `fontSize` | `14` | Text size. The aim timer's seconds are 1 smaller and its percentage 2 smaller. The settings page offers 10 to 24. |
+| `x`, `y` | `0`, `80` | The panel's offset from the crosshair, which it follows frame by frame. Until 0.9.0 the default was `0`, `60`; a config still on exactly that moves to `0`, `80` to make room for the penetration estimate, and any other position stays. Once you drag the panel in sniper or artillery view, a `sniper` or `strategic` key with its own `x`, `y` appears; until then that view uses these arcade values. |
+| `fontSize` | `14` | Text size. The aim timer's seconds are 1 smaller and its percentage 2 smaller. The penetration estimate's millimetres are 6 larger and its chance 1 larger. The settings page offers 10 to 24. |
 | `hideWhenFull` | `false` | Hide the panel while the magazine is full or an Ares gun is cold |
 | `reloadChatLine` | `true` | Replace the reload quick command with the magazine status line in autoreloaders |
 | `autoreloaderLine` | `true` | Show the shell times line on autoreloaders |
 | `magazineLine` | `true` | Show the magazine line on regular autoloaders |
 | `aresLine` | `true` | Show the cooldown and damage line on Ares tanks |
 | `aimTimer` | | `enabled` (`true`) shows the aim timer. `penalty` (`true`) shows a damaged gun's, an injured crew member's or a stun's cost to your aim in red. `x`, `y` (`150`, `0`) are its offset from the crosshair. Like the panel, it uses this spot in sniper and artillery view too until you drag it there, which adds a `sniper` or `strategic` key with its own `x`, `y`. |
-| `penetration` | | `enabled` (`true`) shows the penetration estimate. `x`, `y` (`0`, `34`) are its offset from the crosshair: the chance sits 30 px left of it and the armor 36 px right. Dragging either one moves both, and in sniper view adds a `sniper` key. |
+| `penetration` | | `enabled` (`true`) shows the penetration estimate. `x`, `y` (`0`, `30`) are the millimetres' offset from the crosshair; the chance sits one line (text size + 6 px) below. Dragging either one moves both, and in sniper view adds a `sniper` key. |
 | `abilityCharge` | | `enabled` (`true`) shows the stance ability charge times. `fight` and `turbo` each hold their time's `x`, `y` offset from the crosshair (`-210`, `71` and `210`, `71`), with their own `sniper` or `strategic` key once you drag them in those views. |
 | `colors` | | Hex colours for the count, a full magazine, the loading shell, the queued shells, the per-shell times, and the aim timer's red penalty percentage (`penalty`). The Ares line and the aim timer's text reuse them. The bar's own colours are built in. |
 
