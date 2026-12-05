@@ -6,6 +6,7 @@ FIELDS = (
     ('enabled', ('enabled',)),
     ('aimTimer', ('aimTimer', 'enabled')),
     ('aimPenalty', ('aimTimer', 'penalty')),
+    ('penetration', ('penetration', 'enabled')),
     ('abilityCharge', ('abilityCharge', 'enabled')),
     ('autoreloaderLine', ('autoreloaderLine',)),
     ('magazineLine', ('magazineLine',)),
@@ -109,6 +110,13 @@ def _template(templates, values):
                                  'When a damaged gun, an injured crew member or a stun makes your aim worse, the '
                                  'aim timer\'s percentage turns red and shows how far you can aim compared with '
                                  'a healthy tank, and a red block tops the bar.')),
+            templates.createCheckbox(
+                'Penetration estimate', 'penetration', values['penetration'],
+                tooltip=_tooltip('Penetration estimate',
+                                 'Under the crosshair, the estimated chance that your loaded shell does damage '
+                                 'where the gun points, and the armor it must get through there with the angle '
+                                 'counted in. 0% where the game\'s reticle turns red, 100% where it turns '
+                                 'green.')),
             templates.createCheckbox(
                 'Ability charge time', 'abilityCharge', values['abilityCharge'],
                 tooltip=_tooltip('Ability charge time',

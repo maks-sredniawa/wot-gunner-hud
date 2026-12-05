@@ -6,8 +6,9 @@ from debug_utils import LOG_CURRENT_EXCEPTION, LOG_NOTE
 from helpers import dependency
 from skeletons.gui.battle_session import IBattleSessionProvider
 
-from . import aim, config, gun_cooling, schedule, stance_charge
+from . import aim, config, gun_cooling, penetration, schedule, stance_charge
 from .aim_view import AimBarView
+from .penetration_view import PenetrationView, penetration_text
 from .view import CHARGE_ALIASES, PanelView, format_cooling, format_magazine, format_segments
 
 TICK_SECONDS = 0.1
@@ -33,6 +34,10 @@ class GunnerHud(object):
         self._charge_views = {}
         self._charge_countdowns = dict((stance, stance_charge.ChargeCountdown()) for stance in CHARGE_ALIASES)
         self._charge_log = None
+        self._pen_view = None
+        self._pen_smoother = penetration.Smoother()
+        self._pen_log = None
+        self._gun_marker_states = {}
         self._cooldown = aim.CooldownTracker()
         self._aim_smoother = aim.AimSmoother()
         self._penalty = aim.PenaltyTracker()
@@ -50,6 +55,7 @@ class GunnerHud(object):
         self._view = PanelView(self._settings, self._on_moved)
         self._sync_aim_view()
         self._sync_charge_views()
+        self._sync_pen_view()
         g_playerEvents.onAvatarReady += self._on_avatar_ready
         g_playerEvents.onAvatarBecomeNonPlayer += self._on_avatar_left
 
@@ -60,6 +66,7 @@ class GunnerHud(object):
         self.start()
         self._sync_aim_view()
         self._sync_charge_views()
+        self._sync_pen_view()
 
     def _sync_aim_view(self):
         wanted = self._settings['aimTimer']['enabled']
@@ -83,6 +90,17 @@ class GunnerHud(object):
         elif not charge_settings['enabled'] and self._charge_views:
             self._destroy_charge_views()
 
+    def _sync_pen_view(self):
+        wanted = self._settings['penetration']['enabled']
+        if wanted and self._pen_view is None:
+            self._pen_view = PenetrationView(self._settings, self._on_moved)
+            self._pen_smoother.reset()
+            if self._crosshair is not None:
+                self._on_crosshair_changed()
+        elif not wanted and self._pen_view is not None:
+            self._pen_view.destroy()
+            self._pen_view = None
+
     def _destroy_charge_views(self):
         for view in self._charge_views.values():
             view.destroy()
@@ -102,6 +120,9 @@ class GunnerHud(object):
             self._aim_view.destroy()
             self._aim_view = None
         self._destroy_charge_views()
+        if self._pen_view is not None:
+            self._pen_view.destroy()
+            self._pen_view = None
 
     @property
     def settings(self):
@@ -118,6 +139,8 @@ class GunnerHud(object):
         for countdown in self._charge_countdowns.values():
             countdown.reset()
         self._charge_log = None
+        self._pen_smoother.reset()
+        self._gun_marker_states = {}
         self._last_accurate_mode = None
         self._last_penalty = None
         self._cancel_tick()
@@ -135,6 +158,8 @@ class GunnerHud(object):
             self._aim_view.hide()
         for view in self._charge_views.values():
             view.hide()
+        if self._pen_view is not None:
+            self._pen_view.hide()
 
     def _cancel_tick(self):
         if self._callback_id is not None:
@@ -163,6 +188,13 @@ class GunnerHud(object):
                 for stance, view in self._charge_views.items():
                     self._charge_countdowns[stance].reset()
                     view.hide()
+        if self._pen_view is not None:
+            try:
+                self._show_penetration()
+            except Exception:
+                LOG_CURRENT_EXCEPTION()
+                self._pen_smoother.reset()
+                self._pen_view.hide()
 
     def _watch_shots(self):
         self._unwatch_shots()
@@ -196,6 +228,7 @@ class GunnerHud(object):
         self._crosshair = crosshair
         for event in self._crosshair_events(crosshair):
             event += self._on_crosshair_changed
+        crosshair.onGunMarkerStateChanged += self._on_gun_marker_state
         self._on_crosshair_changed()
 
     def _unfollow_crosshair(self):
@@ -203,7 +236,12 @@ class GunnerHud(object):
             return
         for event in self._crosshair_events(self._crosshair):
             event -= self._on_crosshair_changed
+        self._crosshair.onGunMarkerStateChanged -= self._on_gun_marker_state
         self._crosshair = None
+        self._gun_marker_states = {}
+
+    def _on_gun_marker_state(self, marker_type, gun_marker_state, *_):
+        self._gun_marker_states[marker_type] = gun_marker_state
 
     def _on_crosshair_changed(self, *_):
         try:
@@ -214,6 +252,8 @@ class GunnerHud(object):
                 self._aim_view.set_anchor(x, y, view_id)
             for view in self._charge_views.values():
                 view.set_anchor(x, y, view_id)
+            if self._pen_view is not None:
+                self._pen_view.set_anchor(x, y, view_id)
         except Exception:
             LOG_CURRENT_EXCEPTION()
 
@@ -271,6 +311,40 @@ class GunnerHud(object):
                 continue
             color = colors['loading'] if charge.active else colors['shellTime']
             view.show([(stance_charge.format_seconds(seconds), color)])
+
+    def _show_penetration(self):
+        player = BigWorld.player()
+        if player is None or not player.isVehicleAlive:
+            self._pen_smoother.reset()
+            self._pen_view.hide()
+            return
+        reading = None
+        gun_marker_state = penetration.shown_gun_marker(self._gun_marker_states)
+        if gun_marker_state is not None:
+            reading = penetration.read(gun_marker_state, self._player_team(), self._piercing_multiplier())
+        now = BigWorld.time()
+        shown = self._pen_smoother.update(reading, now)
+        self._pen_view.show(shown)
+        self._log_penetration(shown, reading, gun_marker_state)
+
+    def _log_penetration(self, shown, reading, gun_marker_state):
+        text = None if shown is None else penetration_text(shown)
+        if text == self._pen_log or text is None:
+            self._pen_log = text
+            return
+        self._pen_log = text
+        reticle = 'none' if gun_marker_state is None else penetration.game_reticle(
+            gun_marker_state, self._player_team(), self._piercing_multiplier())
+        LOG_NOTE('[gunner_hud] penetration shown %s, now %s, game reticle %s'
+                 % (text, 'none' if reading is None else penetration_text(reading), reticle))
+
+    def _player_team(self):
+        return self._sessionProvider.getArenaDP().getNumberOfTeam()
+
+    def _piercing_multiplier(self):
+        feedback = self._sessionProvider.shared.feedback
+        attrs = feedback.getVehicleAttrs() if feedback is not None else None
+        return (attrs or {}).get('gunPiercing', 1)
 
     def _log_charge(self, charge, now):
         if charge is None or charge.energy >= charge.cost:

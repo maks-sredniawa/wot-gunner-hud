@@ -107,6 +107,7 @@ class FakeCrosshair(object):
         self.onCrosshairSizeChanged = _Event()
         self.onCrosshairScaleChanged = _Event()
         self.onCrosshairViewChanged = _Event()
+        self.onGunMarkerStateChanged = _Event()
 
     def getScaleFactor(self):
         return 1.0
@@ -150,7 +151,8 @@ def _install_stubs(guiflash, ammo, crosshair, player_events, callbacks, mechanic
     module('debug_utils', LOG_CURRENT_EXCEPTION=lambda: (_ for _ in ()).throw(sys.exc_info()[1]),
            LOG_ERROR=lambda *a: None, LOG_NOTE=lambda *a: None)
 
-    provider = _Obj(shared=_Obj(ammo=ammo, crosshair=crosshair))
+    provider = _Obj(shared=_Obj(ammo=ammo, crosshair=crosshair, feedback=_Obj(getVehicleAttrs=lambda: {})),
+                    getArenaDP=lambda: _Obj(getNumberOfTeam=lambda: 1))
 
     class _Descriptor(object):
         def __init__(self, _):
@@ -308,11 +310,11 @@ class ModSmokeTest(_StubbedGameTest):
         self.assertIn("<font color='#D8D8D8'>1/3</font>", text)
         self.assertTrue(text.endswith("<font color='#D8D8D8'>100</font></font>"))
         self.assertIn("<font color='#FCAF1A'>4.0</font>", text)
-        self.assertEqual((self.label()['x'], self.label()['y']), (0, -35))
+        self.assertEqual((self.label()['x'], self.label()['y']), (0, -15))
         self.assertIn("<font color='#D8D8D8'>14.8</font>", text)
 
         self.crosshair.move_to(1280, 720)
-        self.assertEqual((self.label()['x'], self.label()['y']), (0, 60))
+        self.assertEqual((self.label()['x'], self.label()['y']), (0, 80))
         self.assertTrue(os.path.isfile(os.path.join('mods', 'configs', 'gunner_hud', 'config.json')))
 
         chat_ctrl = sys.modules['gui.battle_control.controllers.chat_cmd_ctrl'].ChatCommandsController
@@ -354,11 +356,11 @@ class ModSmokeTest(_StubbedGameTest):
         new.position = (1280, 720)
         self.provider.shared.crosshair = new
         self.events.onAvatarReady()
-        self.assertEqual(self.label_position(), (0, 60))
+        self.assertEqual(self.label_position(), (0, 80))
         new.move_to(1300, 720)
-        self.assertEqual(self.label_position(), (20, 60))
+        self.assertEqual(self.label_position(), (20, 80))
         old.move_to(1280, 900)
-        self.assertEqual(self.label_position(), (20, 60))
+        self.assertEqual(self.label_position(), (20, 80))
         self.assertEqual(self.crosshair_handlers(old), [[], [], [], []])
 
         mod.fini()
@@ -379,16 +381,16 @@ class ModSmokeTest(_StubbedGameTest):
         self.crosshair.position = (1280, 720)
         self.events.onAvatarReady()
         self.switch_view(2)
-        self.assertEqual(self.label_position(), (0, 60))
+        self.assertEqual(self.label_position(), (0, 80))
         self.assertNotIn('sniper', mod._timer.settings)
 
         self.drag_panel(40, 200)
         self.assertEqual(mod._timer.settings['sniper'], {'x': 40, 'y': 200})
-        self.assertEqual((mod._timer.settings['x'], mod._timer.settings['y']), (0, 60))
+        self.assertEqual((mod._timer.settings['x'], mod._timer.settings['y']), (0, 80))
         self.assertEqual(sys.modules['gui.mods.gunner_hud.config'].load()['sniper'], {'x': 40, 'y': 200})
 
         self.switch_view(1)
-        self.assertEqual(self.label_position(), (0, 60))
+        self.assertEqual(self.label_position(), (0, 80))
         self.switch_view(2)
         self.assertEqual(self.label_position(), (40, 200))
 
@@ -698,6 +700,222 @@ class GunCoolingTest(_StubbedGameTest):
         del chat_ctrl.sent[:]
         chat_ctrl().sendReloadingCommand()
         self.assertEqual(chat_ctrl.sent, ['game reload command'])
+
+
+class _Vec(object):
+
+    def __init__(self, x):
+        self.x = x
+
+    def __sub__(self, other):
+        return _Vec(self.x - other.x)
+
+    @property
+    def length(self):
+        return abs(self.x)
+
+
+class PenetrationTest(_StubbedGameTest):
+    CLIENT, SERVER = 1, 2
+    CLIENT_MODE, SERVER_MODE = 2, 4
+
+    def setUp(self):
+        super(PenetrationTest, self).setUp()
+        self.ammo.gun.hasAutoReload = lambda: False
+
+        class Vehicle(object):
+            def __init__(self, team, plates, health=1000):
+                self.publicInfo = {'team': team}
+                self.health = health
+                self.plates = plates
+
+            def collideSegmentExt(self, start, end):
+                return self.plates
+
+        class DestructibleEntity(object):
+            pass
+
+        class Results(object):
+            _SHELL_EXTRA_DATA = {'AP': _Obj(hasPenetrationLoss=False)}
+
+            @classmethod
+            def _getAllCollisionDetails(cls, position, direction, entity):
+                return entity.collideSegmentExt(position, direction)
+
+            @classmethod
+            def _computePiercingPowerRandomization(cls, shell):
+                return (87.5, 112.5)
+
+            @classmethod
+            def _computePenetrationArmor(cls, shell, cos, mat):
+                return mat.armor / cos
+
+            @classmethod
+            def _shouldRicochet(cls, shell, cos, mat):
+                return False
+
+            @classmethod
+            def getShotResult(cls, state, team, multiplier):
+                return 3
+
+        self.Vehicle = Vehicle
+        self.Results = Results
+        sys.modules['Vehicle'] = types.ModuleType('Vehicle')
+        sys.modules['Vehicle'].Vehicle = Vehicle
+        sys.modules['DestructibleEntity'] = types.ModuleType('DestructibleEntity')
+        sys.modules['DestructibleEntity'].DestructibleEntity = DestructibleEntity
+        aih = types.ModuleType('AvatarInputHandler')
+        aih.__path__ = []
+        sys.modules['AvatarInputHandler'] = aih
+        aih.gun_marker_ctrl = sys.modules['AvatarInputHandler.gun_marker_ctrl'] = types.ModuleType('gun_marker_ctrl')
+        aih.gun_marker_ctrl.computePiercingPowerAtDist = lambda pp, dist, max_dist, multiplier: pp[0] * multiplier
+        aih.gun_marker_ctrl._CrosshairShotResults = Results
+        self.marker_flags = [self.CLIENT_MODE]
+        flags = self.marker_flags
+
+        class Binding(object):
+            def __get__(self, instance, owner):
+                return _Obj(value=flags[0])
+
+        aih.aih_global_binding = sys.modules['AvatarInputHandler.aih_global_binding'] = types.ModuleType(
+            'aih_global_binding')
+        aih.aih_global_binding.BINDING_ID = _Obj(GUN_MARKERS_FLAGS=7)
+        aih.aih_global_binding.bindRO = lambda binding_id: Binding()
+        sys.modules['aih_constants'] = types.ModuleType('aih_constants')
+        sys.modules['aih_constants'].GUN_MARKER_TYPE = _Obj(CLIENT=self.CLIENT, SERVER=self.SERVER, DUAL_ACC=3)
+        sys.modules['aih_constants'].GUN_MARKER_FLAG = _Obj(CLIENT_MODE_ENABLED=self.CLIENT_MODE,
+                                                            SERVER_MODE_ENABLED=self.SERVER_MODE)
+        components = sys.modules['items.components'] = types.ModuleType('items.components')
+        components.__path__ = []
+        components.component_constants = sys.modules['items.components.component_constants'] = types.ModuleType(
+            'component_constants')
+        components.component_constants.MODERN_HE_PIERCING_POWER_REDUCTION_FACTOR_FOR_SHIELDS = 3.0
+        components.component_constants.MODERN_HE_DAMAGE_ABSORPTION_FACTOR = 0.0
+        sys.modules['constants'].SHELL_TYPES = _Obj(HIGH_EXPLOSIVE='HE')
+        sys.modules['constants'].SHELL_MECHANICS_TYPE = _Obj(MODERN='modern')
+        shot = _Obj(shell=_Obj(kind='AP', type=_Obj(mechanics='legacy')), piercingPower=(200.0, 180.0),
+                    maxDistance=720.0)
+        slot = _Obj(isMainInstallation=lambda: True)
+        self.player.getVehicleDescriptor = lambda: _Obj(shot=shot, gunInstallations=[slot])
+        self.player.getOwnVehiclePosition = lambda: _Vec(0.0)
+        self.mod = importlib.import_module('gui.mods.mod_gunner_hud')
+        self.mod.init()
+        self.addCleanup(self.mod.fini)
+        self.events.onAvatarReady()
+
+    def aim_at(self, team=2, armor=200.0, at=None, marker=CLIENT, hp=True):
+        plates = [_Obj(dist=0.0, hitAngleCos=1.0, compName='hull',
+                       matInfo=_Obj(kind=1, armor=armor, vehicleDamageFactor=1.0 if hp else 0.0, useHitAngle=True,
+                                    collideOnceOnly=False, extra=None))]
+        state = _Obj(collData=_Obj(entity=self.Vehicle(team, plates)), gunInstallationIndex=0,
+                     position=_Vec(100.0), direction=_Vec(1.0))
+        self.crosshair.onGunMarkerStateChanged(marker, state, None)
+        if at is not None:
+            self.clock[0] = at
+        self.callbacks[-1]()
+        return self.labels()
+
+    def labels(self):
+        return (self.guiflash.components['maksforgeGunnerHudPen2Bottom'],
+                self.guiflash.components['maksforgeGunnerHudPen1Top'])
+
+    def test_stacks_the_armor_over_the_chance_under_the_dot(self):
+        chance, armor = self.aim_at(armor=200.0)
+        self.assertIn("size='20' color='#FCAF1A'><b>200</b>", armor['text'])
+        self.assertIn("size='15' color='#FCAF1A'><b>50%</b>", chance['text'])
+        self.assertEqual((armor['x'], armor['y'], chance['x'], chance['y']), (0, -65, 0, -45))
+        self.assertNotIn('glowfilter', armor)
+
+    def test_logs_each_change_of_the_row_beside_the_game_reticle(self):
+        timer_module = sys.modules['gui.mods.gunner_hud.timer']
+        notes = []
+        original = timer_module.LOG_NOTE
+        timer_module.LOG_NOTE = notes.append
+        self.addCleanup(setattr, timer_module, 'LOG_NOTE', original)
+        self.aim_at(armor=200.0, at=100.0)
+        self.aim_at(armor=201.0, at=100.1)
+        self.assertEqual(notes, ['[gunner_hud] penetration shown 200 / 50%, now 200 / 50%, game reticle orange'])
+
+    def test_hidden_on_allies_and_without_a_target(self):
+        self.assertFalse(self.aim_at(team=1)[0]['visible'])
+        self.callbacks[-1]()
+        self.assertFalse(self.labels()[0]['visible'])
+
+    def test_lingers_briefly_after_the_aim_point_leaves_the_target(self):
+        self.aim_at(armor=200.0, at=100.0)
+        self.crosshair.onGunMarkerStateChanged(1, _Obj(collData=None), None)
+        self.clock[0] = 100.2
+        self.callbacks[-1]()
+        self.assertTrue(self.labels()[0]['visible'])
+        self.clock[0] = 100.5
+        self.callbacks[-1]()
+        self.assertFalse(self.labels()[0]['visible'])
+
+    def test_a_sure_penetration_is_green_and_stays_bright(self):
+        self.aim_at(armor=100.0, at=100.0)
+        chance, armor = self.aim_at(armor=100.0, at=101.0)
+        self.assertIn("color='#C7FE48'><b>100%</b>", chance['text'])
+        self.assertIn("color='#C7FE48'><b>100</b>", armor['text'])
+        self.assertNotIn('alpha', chance)
+
+    def test_too_thick_is_red(self):
+        self.assertIn("color='#FF5247'><b>0%</b>", self.aim_at(armor=300.0)[0]['text'])
+
+    def test_no_damage_sits_under_the_millimetres_the_shell_went_through(self):
+        chance, armor = self.aim_at(armor=20.0, hp=False)
+        self.assertIn("size='20' color='#FF5247'><b>20</b>", armor['text'])
+        self.assertIn("size='15' color='#FF5247'><b>no damage</b>", chance['text'])
+
+    def test_a_word_alone_moves_up_to_the_top_line(self):
+        self.Results._shouldRicochet = classmethod(lambda cls, shell, cos, mat: True)
+        chance, armor = self.aim_at(armor=50.0)
+        self.assertIn("size='15' color='#FF5247'><b>ricochet</b>", armor['text'])
+        self.assertFalse(chance['visible'])
+
+    def test_uses_the_gun_piercing_bonus(self):
+        self.assertIn('>60%<', self.aim_at(armor=195.0, at=100.0)[0]['text'])
+        self.provider.shared.feedback.getVehicleAttrs = lambda: {'gunPiercing': 1.125}
+        self.aim_at(armor=195.0, at=100.1)
+        self.assertIn('>100%<', self.aim_at(armor=195.0, at=100.4)[0]['text'])
+
+    def test_hidden_once_your_own_tank_is_destroyed(self):
+        self.assertTrue(self.aim_at(armor=200.0, at=100.0)[0]['visible'])
+        self.player.isVehicleAlive = False
+        self.assertFalse(self.aim_at(armor=200.0, at=100.1)[0]['visible'])
+
+    def test_follows_the_client_marker_while_the_game_shows_it(self):
+        self.marker_flags[0] = self.CLIENT_MODE | self.SERVER_MODE
+        self.aim_at(armor=200.0, at=100.0)
+        self.assertIn('>50%<', self.aim_at(armor=300.0, at=100.1, marker=self.SERVER)[0]['text'])
+
+    def test_follows_the_server_marker_when_only_it_is_shown(self):
+        self.marker_flags[0] = self.SERVER_MODE
+        self.aim_at(armor=200.0, at=100.0, marker=self.SERVER)
+        self.assertIn('>50%<', self.aim_at(armor=300.0, at=100.1)[0]['text'])
+
+    def test_unconfigured_armor_reads_as_unknown_in_grey(self):
+        chance, armor = self.aim_at(armor=None, hp=False)
+        self.assertIn("color='#A8A8A8'><b>?</b>", armor['text'])
+        self.assertFalse(chance['visible'])
+
+    def test_a_modern_he_shell_that_still_hurts_says_he_next_to_its_zero(self):
+        he = _Obj(kind='HE', type=_Obj(mechanics='modern', shieldPenetration=True, maxDamage=400.0))
+        shot = _Obj(shell=he, piercingPower=(200.0, 180.0), maxDistance=720.0)
+        slot = _Obj(isMainInstallation=lambda: True)
+        self.player.getVehicleDescriptor = lambda: _Obj(shot=shot, gunInstallations=[slot])
+        chance, armor = self.aim_at(armor=300.0)
+        self.assertIn("color='#A8A8A8'><b>0% HE</b>", chance['text'])
+        self.assertIn("color='#D8D8D8'><b>300</b>", armor['text'])
+
+    def test_hidden_in_artillery_view(self):
+        self.crosshair.view_id = 3
+        self.crosshair.onCrosshairViewChanged(3)
+        self.assertFalse(self.aim_at()[0]['visible'])
+
+    def test_setting_off_removes_both_labels(self):
+        self.mod._timer.settings['penetration']['enabled'] = False
+        self.mod._timer.apply_settings()
+        self.assertFalse([alias for alias in self.guiflash.components if 'GunnerHudPen' in alias])
 
 
 class StanceChargeTest(_StubbedGameTest):
@@ -1072,6 +1290,17 @@ class AimTimerTest(_StubbedGameTest):
         self.assertNotIn('sniper', loaded['aimTimer'])
         self.assertEqual(loaded['aimTimer']['strategic'], {'x': 200, 'y': 10})
 
+    def test_former_default_positions_move_to_the_new_ones_but_chosen_ones_stay(self):
+        config = sys.modules['gui.mods.gunner_hud.config']
+        settings = self.mod._timer.settings
+        settings['x'], settings['y'] = 0, 60
+        config.save(settings)
+        loaded = config.load()
+        self.assertEqual((loaded['x'], loaded['y']), (0, 80))
+        settings['x'], settings['y'] = 5, 141
+        config.save(settings)
+        self.assertEqual((config.load()['x'], config.load()['y']), (5, 141))
+
     def test_alphabetical_creation_order_stacks_the_fill_above_the_track(self):
         aim_view = sys.modules['gui.mods.gunner_hud.aim_view']
         aliases = [alias for alias in self.guiflash.components if alias.startswith('maksforgeGunnerHudAim')]
@@ -1148,11 +1377,17 @@ class SettingsWindowTest(_StubbedGameTest):
         controls = dict((c['varName'], c) for column in ('column1', 'column2') for c in template[column]
                         if 'varName' in c)
         self.assertEqual(sorted(controls), ['abilityCharge', 'aimPenalty', 'aimTimer', 'aresLine', 'autoreloaderLine', 'fontSize',
-                                            'hideWhenFull', 'magazineLine', 'reloadChatLine'])
+                                            'hideWhenFull', 'magazineLine', 'penetration', 'reloadChatLine'])
         self.assertEqual((controls['fontSize']['minimum'], controls['fontSize']['maximum']), (10, 24))
         self.assertEqual(self.api.settings[LINKAGE], {
             'enabled': True, 'aimTimer': True, 'aimPenalty': True, 'abilityCharge': True, 'autoreloaderLine': True, 'magazineLine': True,
-            'aresLine': True, 'reloadChatLine': True, 'hideWhenFull': False, 'fontSize': 14})
+            'aresLine': True, 'reloadChatLine': True, 'hideWhenFull': False, 'fontSize': 14, 'penetration': True})
+
+    def test_penetration_switch_is_saved_under_its_own_key(self):
+        self.start_game()
+        self.change(penetration=False)
+        self.assertFalse(self.mod._timer.settings['penetration']['enabled'])
+        self.assertFalse(self.saved()['penetration']['enabled'])
 
     def test_ability_charge_switch_is_saved_under_its_own_key(self):
         self.start_game()
@@ -1179,7 +1414,7 @@ class SettingsWindowTest(_StubbedGameTest):
 
         saved = self.saved()
         self.assertEqual((saved['fontSize'], saved['aimTimer']['enabled'], saved['hideWhenFull']), (18, False, True))
-        self.assertEqual((saved['x'], saved['y'], saved['aimTimer']['x']), (0, 60, 150))
+        self.assertEqual((saved['x'], saved['y'], saved['aimTimer']['x']), (0, 80, 150))
 
         self.change(aimTimer=True)
         self.assertTrue(self.aim_parts())
