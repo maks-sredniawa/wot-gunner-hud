@@ -11,11 +11,13 @@ LEGACY_CONFIG_PATH = os.path.join('mods', 'configs', 'autoloader_timer', 'config
 VIEW_POSITION_KEYS = ('sniper', 'strategic')
 # Defaults that 0.6.x and 0.7.0 wrote into every saved config; they are dropped so those views follow arcade again.
 FORMER_AIM_VIEW_DEFAULTS = {'sniper': {'x': 120, 'y': 60}, 'strategic': {'x': 180, 'y': 70}}
+# 0.8.x and earlier saved the panel's default into every config; one still on it moves to the current default.
+FORMER_POSITIONS = (((), {'x': 0, 'y': 60}),)
 
 DEFAULTS = {
     'enabled': True,
     'x': 0,
-    'y': 60,
+    'y': 80,
     'fontSize': 14,
     'hideWhenFull': False,
     'reloadChatLine': True,
@@ -27,6 +29,11 @@ DEFAULTS = {
         'penalty': True,
         'x': 150,
         'y': 0,
+    },
+    'penetration': {
+        'enabled': True,
+        'x': 0,
+        'y': 30,
     },
     'abilityCharge': {
         'enabled': True,
@@ -64,9 +71,19 @@ def _without_former_aim_defaults(settings):
     return settings
 
 
+def _without_former_positions(settings):
+    for path, former in FORMER_POSITIONS:
+        current, default = settings, DEFAULTS
+        for key in path:
+            current, default = current[key], default[key]
+        if (current['x'], current['y']) == (former['x'], former['y']):
+            current['x'], current['y'] = default['x'], default['y']
+    return settings
+
+
 def _read(path):
     with codecs.open(path, 'r', 'utf-8-sig') as f:
-        return _without_former_aim_defaults(_merged(DEFAULTS, json.load(f)))
+        return _without_former_positions(_without_former_aim_defaults(_merged(DEFAULTS, json.load(f))))
 
 
 def load():
