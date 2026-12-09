@@ -7,7 +7,7 @@ A World of Tanks mod that shows what your gun is doing next to the crosshair:
 - How long an Ares gun needs to cool down and the damage left before it locks.
 - An aim timer on every tank, which also shows the dual accuracy cooldown of the Type 71 line and, in red, how much a damaged gun, an injured crew member or a stun costs your aim.
 - How long each stance's ability needs to charge on tanks with Fight and Turbo stances, such as the CS-67 Szakal.
-- Under the crosshair, the estimated chance that your shell does damage where the gun points, and the armor it must get through there with the angle counted in.
+- Under the crosshair, the estimated chance that your shell does damage where the gun points, and the armor it must get through there with the angle counted in, plus an `HE` line when an HE shell you carry would penetrate there.
 
 Until 0.6.0 it was called Autoloader Shell Timer.
 
@@ -108,6 +108,10 @@ It hides on allies, wrecks and anything else the game's reticle doesn't colour, 
 
 If you already run another armor calculator, turn one of them off: both draw at about the same spot.
 
+### HE that would penetrate
+
+With another shell loaded, a third line in plain light grey reads, for example, `HE 60%` when an HE shell still in your ammo rack would penetrate where the gun points: the same estimate as above, run for that HE shell. It sits right under the last line of the estimate and shows only while that chance is above 0%, so seeing it at all means switching to HE could pay off. If you carry two kinds of HE, it shows the better one. It's grey rather than a verdict colour so it's never mistaken for the loaded shell's chance. Like the lines above it, it follows the 0.3 s smoothing and hides with them. It also hides while HE is loaded (the lines above are then HE's own), once your HE is used up, and on guns other than your main one. Turn it off with `penetration.spareHe` or on the settings page.
+
 ## Reload quick command
 
 In an autoreloader, the reload quick command (its own key, or Z → "I'm reloading") sends one team chat line with the whole magazine instead of the game's line, which only knows about the next shell:
@@ -134,7 +138,7 @@ Allies don't get the game's reload icon over your tank or the minimap animation 
 
 ## In-game settings
 
-With [ModsSettingsAPI](https://github.com/IzeBerg/modssettingsapi) (`izeberg.modssettingsapi_*.wotmod`) installed, the mod gets a **Gunner HUD** page in the mods settings window, opened from the mods list button in the garage or on the login screen. ModsSettingsAPI needs ModsList API (`me.poliroid.modslistapi_*.wotmod`); modpacks that include one usually include both. It switches the whole mod, the aim timer, its red aim penalty, the penetration estimate, the stance ability charge times, each line, the reload quick command line and Hide when full, and sets the text size (10 to 24).
+With [ModsSettingsAPI](https://github.com/IzeBerg/modssettingsapi) (`izeberg.modssettingsapi_*.wotmod`) installed, the mod gets a **Gunner HUD** page in the mods settings window, opened from the mods list button in the garage or on the login screen. ModsSettingsAPI needs ModsList API (`me.poliroid.modslistapi_*.wotmod`); modpacks that include one usually include both. It switches the whole mod, the aim timer, its red aim penalty, the penetration estimate and its HE line, the stance ability charge times, each line, the reload quick command line and Hide when full, and sets the text size (10 to 24).
 
 The page reads and writes `config.json`, so the file stays the one source of truth: a change on the page is saved there at once, and a value you edit in the file shows on the page at the next game start. Every change applies without a restart and shows from your next battle. Without ModsSettingsAPI the mod runs from `config.json` alone, as before.
 
@@ -153,7 +157,7 @@ The game writes `mods/configs/gunner_hud/config.json` the first time it starts w
 | `magazineLine` | `true` | Show the magazine line on regular autoloaders |
 | `aresLine` | `true` | Show the cooldown and damage line on Ares tanks |
 | `aimTimer` | | `enabled` (`true`) shows the aim timer. `penalty` (`true`) shows a damaged gun's, an injured crew member's or a stun's cost to your aim in red. `x`, `y` (`150`, `0`) are its offset from the crosshair. Like the panel, it uses this spot in sniper and artillery view too until you drag it there, which adds a `sniper` or `strategic` key with its own `x`, `y`. |
-| `penetration` | | `enabled` (`true`) shows the penetration estimate. `x`, `y` (`0`, `30`) are the millimetres' offset from the crosshair; the chance sits one line (text size + 6 px) below. Dragging either one moves both, and in sniper view adds a `sniper` key. |
+| `penetration` | | `enabled` (`true`) shows the penetration estimate. `spareHe` (`true`) adds the `HE` line when an HE shell you carry would penetrate. `x`, `y` (`0`, `30`) are the millimetres' offset from the crosshair; the chance sits one line (text size + 6 px) below and the `HE` line one more (text size + 1 px) under it. Dragging either one moves both, and in sniper view adds a `sniper` key. |
 | `abilityCharge` | | `enabled` (`true`) shows the stance ability charge times. `fight` and `turbo` each hold their time's `x`, `y` offset from the crosshair (`-210`, `71` and `210`, `71`), with their own `sniper` or `strategic` key once you drag them in those views. |
 | `colors` | | Hex colours for the count, a full magazine, the loading shell, the queued shells, the per-shell times, and the aim timer's red penalty percentage (`penalty`). The Ares line and the aim timer's text reuse them. The bar's own colours are built in. |
 

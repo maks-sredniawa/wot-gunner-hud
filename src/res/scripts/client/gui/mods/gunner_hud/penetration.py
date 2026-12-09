@@ -13,6 +13,8 @@ NO_PIERCING = 1000.0
 JET_START_ARMOR_SCALE = 0.001
 
 Reading = namedtuple('Reading', ('chance', 'armor', 'outcome', 'is_he'))
+Readings = namedtuple('Readings', ('loaded', 'spare_he'))
+NOTHING = Readings(None, None)
 
 
 class Rules(object):
@@ -208,8 +210,8 @@ def game_reticle(gun_marker_state, player_team, piercing_multiplier):
     return RETICLE_COLORS.get(result, str(result))
 
 
-def read(gun_marker_state, player_team, piercing_multiplier):
-    """Mirrors _CrosshairShotResults.getShotResult's setup; None where the reticle stays white."""
+def read(gun_marker_state, player_team, piercing_multiplier, shells_left=None):
+    """Mirrors _CrosshairShotResults.getShotResult's setup; NOTHING where the reticle stays white."""
     import BigWorld
     import constants
     from AvatarInputHandler import gun_marker_ctrl
@@ -218,31 +220,48 @@ def read(gun_marker_state, player_team, piercing_multiplier):
 
     collision = gun_marker_state.collData
     if collision is None:
-        return None
+        return NOTHING
     entity = collision.entity
     if not isinstance(entity, (Vehicle, DestructibleEntity)):
-        return None
+        return NOTHING
     if entity.health <= 0 or entity.publicInfo['team'] == player_team:
-        return None
+        return NOTHING
     player = BigWorld.player()
     if player is None:
-        return None
+        return NOTHING
     descriptor = player.getVehicleDescriptor()
     slot = descriptor.gunInstallations[gun_marker_state.gunInstallationIndex]
     shot = descriptor.shot if slot.isMainInstallation() else slot.gun.shots[0]
-    shell = shot.shell
     distance = (gun_marker_state.position - player.getOwnVehiclePosition()).length
-    full_pp = gun_marker_ctrl.computePiercingPowerAtDist(shot.piercingPower, distance, shot.maxDistance,
-                                                         piercing_multiplier)
     results = gun_marker_ctrl._CrosshairShotResults
     collisions = results._getAllCollisionDetails(gun_marker_state.position, gun_marker_state.direction, entity)
     if collisions is None:
+        return NOTHING
+    rules = _game_rules(results, entity, DestructibleEntity)
+    he_kind = constants.SHELL_TYPES.HIGH_EXPLOSIVE
+
+    def analyse_shot(a_shot):
+        shell = a_shot.shell
+        full_pp = gun_marker_ctrl.computePiercingPowerAtDist(a_shot.piercingPower, distance, a_shot.maxDistance,
+                                                             piercing_multiplier)
+        min_pp, max_pp = results._computePiercingPowerRandomization(shell)
+        modern_he = shell.kind == he_kind and shell.type.mechanics == constants.SHELL_MECHANICS_TYPE.MODERN
+        return analyse(shell, collisions, full_pp, min_pp, max_pp, rules, modern_he)
+
+    spare = []
+    if slot.isMainInstallation() and shot.shell.kind != he_kind:
+        spare = [analyse_shot(a_shot) for a_shot in _carried(descriptor.gun.shots, he_kind, shells_left or {})]
+    return Readings(analyse_shot(shot), best(spare))
+
+
+def _carried(shots, kind, shells_left):
+    return [shot for shot in shots if shot.shell.kind == kind and shells_left.get(shot.shell.compactDescr, 0) > 0]
+
+
+def best(readings):
+    if not readings:
         return None
-    min_pp, max_pp = results._computePiercingPowerRandomization(shell)
-    modern_he = (shell.kind == constants.SHELL_TYPES.HIGH_EXPLOSIVE
-                 and shell.type.mechanics == constants.SHELL_MECHANICS_TYPE.MODERN)
-    return analyse(shell, collisions, full_pp, min_pp, max_pp, _game_rules(results, entity, DestructibleEntity),
-                   modern_he)
+    return max(readings, key=lambda reading: reading.chance or 0.0)
 
 
 def _game_rules(results, entity, destructible_type):

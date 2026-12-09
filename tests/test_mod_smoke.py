@@ -72,6 +72,7 @@ class FakeAmmo(object):
         self.shells = (30, 1)
         self.clip_state = FakeState(4.0, 11.7)
         self.onShellsUpdated = _Event()
+        self.layout = {}
 
     def getGunSettings(self):
         return self.gun
@@ -90,6 +91,9 @@ class FakeAmmo(object):
 
     def getGunReloadingState(self):
         return FakeState(0.0, 0.0)
+
+    def getShellsLayout(self):
+        return self.layout.items()
 
 
 class _Obj(object):
@@ -736,7 +740,7 @@ class PenetrationTest(_StubbedGameTest):
             pass
 
         class Results(object):
-            _SHELL_EXTRA_DATA = {'AP': _Obj(hasPenetrationLoss=False)}
+            _SHELL_EXTRA_DATA = {'AP': _Obj(hasPenetrationLoss=False), 'HE': _Obj(hasPenetrationLoss=False)}
 
             @classmethod
             def _getAllCollisionDetails(cls, position, direction, entity):
@@ -793,15 +797,26 @@ class PenetrationTest(_StubbedGameTest):
         components.component_constants.MODERN_HE_DAMAGE_ABSORPTION_FACTOR = 0.0
         sys.modules['constants'].SHELL_TYPES = _Obj(HIGH_EXPLOSIVE='HE')
         sys.modules['constants'].SHELL_MECHANICS_TYPE = _Obj(MODERN='modern')
-        shot = _Obj(shell=_Obj(kind='AP', type=_Obj(mechanics='legacy')), piercingPower=(200.0, 180.0),
-                    maxDistance=720.0)
-        slot = _Obj(isMainInstallation=lambda: True)
-        self.player.getVehicleDescriptor = lambda: _Obj(shot=shot, gunInstallations=[slot])
+        self.ap = self.shot('AP', 200.0, 1)
+        self.he = self.shot('HE', 350.0, 2)
+        self.load(self.ap, [self.ap])
         self.player.getOwnVehiclePosition = lambda: _Vec(0.0)
         self.mod = importlib.import_module('gui.mods.mod_gunner_hud')
         self.mod.init()
         self.addCleanup(self.mod.fini)
         self.events.onAvatarReady()
+
+    @staticmethod
+    def shot(kind, piercing_power, shell_cd, mechanics='legacy'):
+        shell = _Obj(kind=kind, compactDescr=shell_cd,
+                     type=_Obj(mechanics=mechanics, shieldPenetration=True, maxDamage=400.0))
+        return _Obj(shell=shell, piercingPower=(piercing_power, piercing_power), maxDistance=720.0)
+
+    def load(self, loaded, shots, counts=None):
+        slot = _Obj(isMainInstallation=lambda: True)
+        self.player.getVehicleDescriptor = lambda: _Obj(shot=loaded, gun=_Obj(shots=shots), gunInstallations=[slot])
+        self.ammo.layout = dict((s.shell.compactDescr, (count, 0))
+                                for s, count in zip(shots, counts or [30] * len(shots)))
 
     def aim_at(self, team=2, armor=200.0, at=None, marker=CLIENT, hp=True):
         plates = [_Obj(dist=0.0, hitAngleCos=1.0, compName='hull',
@@ -818,6 +833,9 @@ class PenetrationTest(_StubbedGameTest):
     def labels(self):
         return (self.guiflash.components['maksforgeGunnerHudPen2Bottom'],
                 self.guiflash.components['maksforgeGunnerHudPen1Top'])
+
+    def spare_he(self):
+        return self.guiflash.components['maksforgeGunnerHudPen3SpareHe']
 
     def test_stacks_the_armor_over_the_chance_under_the_dot(self):
         chance, armor = self.aim_at(armor=200.0)
@@ -899,13 +917,71 @@ class PenetrationTest(_StubbedGameTest):
         self.assertFalse(chance['visible'])
 
     def test_a_modern_he_shell_that_still_hurts_says_he_next_to_its_zero(self):
-        he = _Obj(kind='HE', type=_Obj(mechanics='modern', shieldPenetration=True, maxDamage=400.0))
-        shot = _Obj(shell=he, piercingPower=(200.0, 180.0), maxDistance=720.0)
-        slot = _Obj(isMainInstallation=lambda: True)
-        self.player.getVehicleDescriptor = lambda: _Obj(shot=shot, gunInstallations=[slot])
+        he = self.shot('HE', 200.0, 3, mechanics='modern')
+        self.load(he, [self.ap, he])
         chance, armor = self.aim_at(armor=300.0)
         self.assertIn("color='#A8A8A8'><b>0% HE</b>", chance['text'])
         self.assertIn("color='#D8D8D8'><b>300</b>", armor['text'])
+        self.assertFalse(self.spare_he()['visible'])
+
+    def test_a_carried_he_shell_that_would_penetrate_shows_a_grey_line_under_the_chance(self):
+        self.load(self.ap, [self.ap, self.he])
+        chance, armor = self.aim_at(armor=300.0)
+        self.assertIn('>0%<', chance['text'])
+        self.assertTrue(self.spare_he()['visible'])
+        self.assertIn("size='15' color='#D8D8D8'><b>HE 100%</b>", self.spare_he()['text'])
+        self.assertEqual((self.spare_he()['x'], self.spare_he()['y']), (0, -30))
+
+    def test_the_he_line_shows_hes_own_chance(self):
+        self.load(self.ap, [self.ap, self.shot('HE', 340.0, 2)])
+        self.aim_at(armor=340.0)
+        self.assertIn('>HE 50%<', self.spare_he()['text'])
+
+    def test_the_best_of_several_carried_he_shells_counts(self):
+        self.load(self.ap, [self.ap, self.shot('HE', 250.0, 2), self.shot('HE', 400.0, 4)])
+        self.aim_at(armor=300.0)
+        self.assertIn('>HE 100%<', self.spare_he()['text'])
+
+    def test_no_he_line_when_none_is_left_or_it_would_not_penetrate(self):
+        self.load(self.ap, [self.ap, self.he], counts=[30, 0])
+        self.aim_at(armor=300.0, at=100.0)
+        self.assertFalse(self.spare_he()['visible'])
+        self.load(self.ap, [self.ap, self.he])
+        self.aim_at(armor=400.0, at=101.0)
+        self.assertFalse(self.spare_he()['visible'])
+
+    def test_the_he_line_goes_at_once_when_he_stops_penetrating(self):
+        self.load(self.ap, [self.ap, self.he])
+        self.aim_at(armor=300.0, at=100.0)
+        self.aim_at(armor=300.0, at=101.0)
+        self.assertTrue(self.spare_he()['visible'])
+        self.aim_at(armor=400.0, at=101.1)
+        self.assertFalse(self.spare_he()['visible'])
+
+    def test_the_he_line_moves_up_under_a_word_alone(self):
+        self.Results._shouldRicochet = classmethod(lambda cls, shell, cos, mat: shell.kind != 'HE')
+        self.load(self.ap, [self.ap, self.he])
+        chance, armor = self.aim_at(armor=50.0)
+        self.assertIn('>ricochet<', armor['text'])
+        self.assertFalse(chance['visible'])
+        self.assertEqual((self.spare_he()['y'], self.spare_he()['visible']), (-45, True))
+
+    def test_the_he_line_is_logged_with_the_row(self):
+        timer_module = sys.modules['gui.mods.gunner_hud.timer']
+        notes = []
+        original = timer_module.LOG_NOTE
+        timer_module.LOG_NOTE = notes.append
+        self.addCleanup(setattr, timer_module, 'LOG_NOTE', original)
+        self.load(self.ap, [self.ap, self.he])
+        self.aim_at(armor=300.0)
+        self.assertEqual(notes, ['[gunner_hud] penetration shown 300 / 0% / HE 100%, now 300 / 0% / HE 100%, '
+                                 'game reticle orange'])
+
+    def test_the_he_line_setting_off_hides_it(self):
+        self.mod._timer.settings['penetration']['spareHe'] = False
+        self.load(self.ap, [self.ap, self.he])
+        self.aim_at(armor=300.0)
+        self.assertFalse(self.spare_he()['visible'])
 
     def test_hidden_in_artillery_view(self):
         self.crosshair.view_id = 3
@@ -1377,17 +1453,24 @@ class SettingsWindowTest(_StubbedGameTest):
         controls = dict((c['varName'], c) for column in ('column1', 'column2') for c in template[column]
                         if 'varName' in c)
         self.assertEqual(sorted(controls), ['abilityCharge', 'aimPenalty', 'aimTimer', 'aresLine', 'autoreloaderLine', 'fontSize',
-                                            'hideWhenFull', 'magazineLine', 'penetration', 'reloadChatLine'])
+                                            'hideWhenFull', 'magazineLine', 'penetration', 'reloadChatLine', 'spareHe'])
         self.assertEqual((controls['fontSize']['minimum'], controls['fontSize']['maximum']), (10, 24))
         self.assertEqual(self.api.settings[LINKAGE], {
             'enabled': True, 'aimTimer': True, 'aimPenalty': True, 'abilityCharge': True, 'autoreloaderLine': True, 'magazineLine': True,
-            'aresLine': True, 'reloadChatLine': True, 'hideWhenFull': False, 'fontSize': 14, 'penetration': True})
+            'aresLine': True, 'reloadChatLine': True, 'hideWhenFull': False, 'fontSize': 14, 'penetration': True,
+            'spareHe': True})
 
     def test_penetration_switch_is_saved_under_its_own_key(self):
         self.start_game()
         self.change(penetration=False)
         self.assertFalse(self.mod._timer.settings['penetration']['enabled'])
         self.assertFalse(self.saved()['penetration']['enabled'])
+
+    def test_spare_he_switch_is_saved_under_the_penetration_estimate(self):
+        self.start_game()
+        self.change(spareHe=False)
+        self.assertFalse(self.mod._timer.settings['penetration']['spareHe'])
+        self.assertFalse(self.saved()['penetration']['spareHe'])
 
     def test_ability_charge_switch_is_saved_under_its_own_key(self):
         self.start_game()
