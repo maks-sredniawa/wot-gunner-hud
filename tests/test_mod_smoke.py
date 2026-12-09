@@ -852,7 +852,8 @@ class PenetrationTest(_StubbedGameTest):
         self.addCleanup(setattr, timer_module, 'LOG_NOTE', original)
         self.aim_at(armor=200.0, at=100.0)
         self.aim_at(armor=201.0, at=100.1)
-        self.assertEqual(notes, ['[gunner_hud] penetration shown 200 / 50%, now 200 / 50%, game reticle orange'])
+        self.assertEqual([note for note in notes if 'penetration shown' in note],
+                         ['[gunner_hud] penetration shown 200 / 50%, now 200 / 50%, game reticle orange, spare HE none'])
 
     def test_hidden_on_allies_and_without_a_target(self):
         self.assertFalse(self.aim_at(team=1)[0]['visible'])
@@ -990,8 +991,10 @@ class PenetrationTest(_StubbedGameTest):
         self.addCleanup(setattr, timer_module, 'LOG_NOTE', original)
         self.load(self.ap, [self.ap, self.he])
         self.aim_at(armor=300.0)
-        self.assertEqual(notes, ['[gunner_hud] penetration shown 300 / 0% / HE 100%, now 300 / 0% / HE 100%, '
-                                 'game reticle orange'])
+        self.assertEqual(notes, [
+            "[gunner_hud] shells: loaded 1, gun shots (('AP', 1), ('HE', 2)), ammo ((1, 30), (2, 30))",
+            '[gunner_hud] penetration shown 300 / 0% / HE 100%, now 300 / 0% / HE 100%, game reticle orange, '
+            'spare HE 300 / 100%'])
 
     def test_the_he_line_setting_off_hides_it(self):
         self.mod._timer.settings['penetration']['spareHe'] = False

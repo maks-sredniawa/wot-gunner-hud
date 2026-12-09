@@ -38,6 +38,7 @@ class GunnerHud(object):
         self._pen_smoother = penetration.Smoother()
         self._spare_he_smoother = penetration.Smoother()
         self._pen_log = None
+        self._shells_log = None
         self._gun_marker_states = {}
         self._cooldown = aim.CooldownTracker()
         self._aim_smoother = aim.AimSmoother()
@@ -341,7 +342,18 @@ class GunnerHud(object):
         ammo = self._sessionProvider.shared.ammo
         if ammo is None or not self._settings['penetration']['spareHe']:
             return {}
-        return dict((shell_cd, counts[0]) for shell_cd, counts in ammo.getShellsLayout())
+        shells_left = dict((shell_cd, counts[0]) for shell_cd, counts in ammo.getShellsLayout())
+        self._log_shells(shells_left)
+        return shells_left
+
+    def _log_shells(self, shells_left):
+        descriptor = BigWorld.player().getVehicleDescriptor()
+        shots = [(shot.shell.kind, shot.shell.compactDescr) for shot in descriptor.gun.shots]
+        entry = (descriptor.shot.shell.compactDescr, tuple(shots), tuple(sorted(shells_left.items())))
+        if entry == self._shells_log:
+            return
+        self._shells_log = entry
+        LOG_NOTE('[gunner_hud] shells: loaded %s, gun shots %s, ammo %s' % entry)
 
     def _log_penetration(self, shown, spare_he, readings, gun_marker_state):
         text = None if shown is None else penetration_text(shown, spare_he)
@@ -352,7 +364,8 @@ class GunnerHud(object):
         reticle = 'none' if gun_marker_state is None else penetration.game_reticle(
             gun_marker_state, self._player_team(), self._piercing_multiplier())
         now = 'none' if readings.loaded is None else penetration_text(readings.loaded, readings.spare_he)
-        LOG_NOTE('[gunner_hud] penetration shown %s, now %s, game reticle %s' % (text, now, reticle))
+        spare = 'none' if readings.spare_he is None else penetration_text(readings.spare_he)
+        LOG_NOTE('[gunner_hud] penetration shown %s, now %s, game reticle %s, spare HE %s' % (text, now, reticle, spare))
 
     def _player_team(self):
         return self._sessionProvider.getArenaDP().getNumberOfTeam()
