@@ -331,7 +331,7 @@ class GunnerHud(object):
         now = BigWorld.time()
         shown = self._pen_smoother.update(readings.loaded, now)
         spare_he = self._spare_he_smoother.update(readings.spare_he, now)
-        if shown is None:
+        if shown is None or (readings.loaded is not None and readings.spare_he is None):
             spare_he = None
             self._spare_he_smoother.reset()
         self._pen_view.show(shown, spare_he)

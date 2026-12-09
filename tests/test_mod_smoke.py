@@ -958,6 +958,22 @@ class PenetrationTest(_StubbedGameTest):
         self.aim_at(armor=400.0, at=101.1)
         self.assertFalse(self.spare_he()['visible'])
 
+    def test_the_he_line_goes_at_once_when_he_is_loaded(self):
+        self.load(self.ap, [self.ap, self.he])
+        self.aim_at(armor=300.0, at=100.0)
+        self.assertTrue(self.spare_he()['visible'])
+        self.load(self.he, [self.ap, self.he])
+        self.aim_at(armor=300.0, at=100.1)
+        self.assertFalse(self.spare_he()['visible'])
+
+    def test_the_he_line_stays_off_on_a_second_gun(self):
+        self.load(self.ap, [self.ap, self.he])
+        slot = _Obj(isMainInstallation=lambda: False, gun=_Obj(shots=[self.ap]))
+        self.player.getVehicleDescriptor = lambda: _Obj(shot=self.ap, gun=_Obj(shots=[self.ap, self.he]),
+                                                        gunInstallations=[slot])
+        self.aim_at(armor=300.0)
+        self.assertFalse(self.spare_he()['visible'])
+
     def test_the_he_line_moves_up_under_a_word_alone(self):
         self.Results._shouldRicochet = classmethod(lambda cls, shell, cos, mat: shell.kind != 'HE')
         self.load(self.ap, [self.ap, self.he])
