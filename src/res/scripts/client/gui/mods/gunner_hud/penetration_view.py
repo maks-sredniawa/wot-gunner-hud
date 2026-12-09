@@ -10,6 +10,7 @@ from .view import dragged_offset, view_offset
 _PREFIX = 'maksforgeGunnerHudPen'
 TOP = _PREFIX + '1Top'
 BOTTOM = _PREFIX + '2Bottom'
+SPARE_HE = _PREFIX + '3SpareHe'
 
 BIG_SIZE_STEP = 6
 SMALL_SIZE_STEP = 1
@@ -54,9 +55,19 @@ def lines(reading, colors):
     return (armor, color, True), ('%d%%' % shown, color, False)
 
 
-def penetration_text(reading):
+def spare_he_line(reading, colors):
+    if reading is None or reading.outcome != penetration.PEN:
+        return None
+    shown = rounded_chance(reading.chance)
+    if shown == 0:
+        return None
+    return 'HE %d%%' % shown, colors['count'], False
+
+
+def penetration_text(reading, spare_he=None):
     colors = dict((name, name) for name in ('loaded', 'loading', 'penalty', 'shellTime', 'count'))
-    return ' / '.join(line[0] for line in lines(reading, colors) if line is not None)
+    shown = lines(reading, colors) + (spare_he_line(spare_he, colors),)
+    return ' / '.join(line[0] for line in shown if line is not None)
 
 
 class PenetrationView(object):
@@ -68,7 +79,9 @@ class PenetrationView(object):
         self._view_id = None
         self._shown = {}
         self._reading = None
-        for alias in (TOP, BOTTOM):
+        self._spare_he = None
+        self._bottom_shown = False
+        for alias in (TOP, BOTTOM, SPARE_HE):
             props = {'text': '', 'isHtml': True, 'visible': False, 'alignX': COMPONENT_ALIGN.CENTER,
                      'alignY': COMPONENT_ALIGN.CENTER, 'drag': True}
             g_guiFlash.createComponent(alias, COMPONENT_TYPE.LABEL, props)
@@ -86,20 +99,24 @@ class PenetrationView(object):
             return
         self._anchor = (x, y)
         self._view_id = view_id
-        self.show(self._reading)
+        self.show(self._reading, self._spare_he)
 
     def hide(self):
         self.show(None)
 
-    def show(self, reading):
+    def show(self, reading, spare_he=None):
         self._reading = reading
+        self._spare_he = spare_he
         if reading is None or self._view_id == CROSSHAIR_VIEW_ID.STRATEGIC:
             for alias in self._shown:
                 self._update(alias, {'visible': False})
             return
-        top, bottom = lines(reading, self._settings['colors'])
+        colors = self._settings['colors']
+        top, bottom = lines(reading, colors)
+        self._bottom_shown = bottom is not None
         self._show_label(TOP, top)
         self._show_label(BOTTOM, bottom)
+        self._show_label(SPARE_HE, spare_he_line(spare_he, colors))
 
     def _show_label(self, alias, line):
         if line is None:
@@ -112,7 +129,12 @@ class PenetrationView(object):
         self._update(alias, {'visible': True, 'text': html, 'x': x, 'y': y})
 
     def _label_offset(self, alias):
-        return (0, 0) if alias == TOP else (0, self._settings['fontSize'] + BIG_SIZE_STEP)
+        if alias == TOP:
+            return 0, 0
+        under_top = self._settings['fontSize'] + BIG_SIZE_STEP
+        if alias == SPARE_HE and self._bottom_shown:
+            return 0, under_top + self._settings['fontSize'] + SMALL_SIZE_STEP
+        return 0, under_top
 
     def _position(self, alias):
         offset = view_offset(self._settings['penetration'], self._view_id)
@@ -135,4 +157,4 @@ class PenetrationView(object):
         offset['x'] = int(props['x']) - dx - self._anchor[0]
         offset['y'] = int(props['y']) - dy - self._anchor[1]
         self._on_moved()
-        self.show(self._reading)
+        self.show(self._reading, self._spare_he)

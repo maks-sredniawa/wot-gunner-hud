@@ -32,6 +32,7 @@ DEFAULTS = {
     },
     'penetration': {
         'enabled': True,
+        'spareHe': True,
         'x': 0,
         'y': 30,
     },

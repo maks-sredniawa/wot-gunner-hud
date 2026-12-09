@@ -7,6 +7,7 @@ FIELDS = (
     ('aimTimer', ('aimTimer', 'enabled')),
     ('aimPenalty', ('aimTimer', 'penalty')),
     ('penetration', ('penetration', 'enabled')),
+    ('spareHe', ('penetration', 'spareHe')),
     ('abilityCharge', ('abilityCharge', 'enabled')),
     ('autoreloaderLine', ('autoreloaderLine',)),
     ('magazineLine', ('magazineLine',)),
@@ -117,6 +118,12 @@ def _template(templates, values):
                                  'where the gun points, and the armor it must get through there with the angle '
                                  'counted in. 0% where the game\'s reticle turns red, 100% where it turns '
                                  'green.')),
+            templates.createCheckbox(
+                'HE that would penetrate', 'spareHe', values['spareHe'],
+                tooltip=_tooltip('HE that would penetrate',
+                                 'With another shell loaded, a grey HE line under the penetration estimate shows '
+                                 'the chance that an HE shell you still carry penetrates where the gun points. '
+                                 'It only shows when that chance is above 0%.')),
             templates.createCheckbox(
                 'Ability charge time', 'abilityCharge', values['abilityCharge'],
                 tooltip=_tooltip('Ability charge time',

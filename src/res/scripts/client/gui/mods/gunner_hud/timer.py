@@ -36,6 +36,7 @@ class GunnerHud(object):
         self._charge_log = None
         self._pen_view = None
         self._pen_smoother = penetration.Smoother()
+        self._spare_he_smoother = penetration.Smoother()
         self._pen_log = None
         self._gun_marker_states = {}
         self._cooldown = aim.CooldownTracker()
@@ -94,7 +95,7 @@ class GunnerHud(object):
         wanted = self._settings['penetration']['enabled']
         if wanted and self._pen_view is None:
             self._pen_view = PenetrationView(self._settings, self._on_moved)
-            self._pen_smoother.reset()
+            self._reset_pen_smoothers()
             if self._crosshair is not None:
                 self._on_crosshair_changed()
         elif not wanted and self._pen_view is not None:
@@ -139,7 +140,7 @@ class GunnerHud(object):
         for countdown in self._charge_countdowns.values():
             countdown.reset()
         self._charge_log = None
-        self._pen_smoother.reset()
+        self._reset_pen_smoothers()
         self._gun_marker_states = {}
         self._last_accurate_mode = None
         self._last_penalty = None
@@ -193,7 +194,7 @@ class GunnerHud(object):
                 self._show_penetration()
             except Exception:
                 LOG_CURRENT_EXCEPTION()
-                self._pen_smoother.reset()
+                self._reset_pen_smoothers()
                 self._pen_view.hide()
 
     def _watch_shots(self):
@@ -312,31 +313,46 @@ class GunnerHud(object):
             color = colors['loading'] if charge.active else colors['shellTime']
             view.show([(stance_charge.format_seconds(seconds), color)])
 
+    def _reset_pen_smoothers(self):
+        self._pen_smoother.reset()
+        self._spare_he_smoother.reset()
+
     def _show_penetration(self):
         player = BigWorld.player()
         if player is None or not player.isVehicleAlive:
-            self._pen_smoother.reset()
+            self._reset_pen_smoothers()
             self._pen_view.hide()
             return
-        reading = None
+        readings = penetration.NOTHING
         gun_marker_state = penetration.shown_gun_marker(self._gun_marker_states)
         if gun_marker_state is not None:
-            reading = penetration.read(gun_marker_state, self._player_team(), self._piercing_multiplier())
+            readings = penetration.read(gun_marker_state, self._player_team(), self._piercing_multiplier(),
+                                        self._spare_shells_left())
         now = BigWorld.time()
-        shown = self._pen_smoother.update(reading, now)
-        self._pen_view.show(shown)
-        self._log_penetration(shown, reading, gun_marker_state)
+        shown = self._pen_smoother.update(readings.loaded, now)
+        spare_he = self._spare_he_smoother.update(readings.spare_he, now)
+        if shown is None or (readings.loaded is not None and readings.spare_he is None):
+            spare_he = None
+            self._spare_he_smoother.reset()
+        self._pen_view.show(shown, spare_he)
+        self._log_penetration(shown, spare_he, readings, gun_marker_state)
 
-    def _log_penetration(self, shown, reading, gun_marker_state):
-        text = None if shown is None else penetration_text(shown)
+    def _spare_shells_left(self):
+        ammo = self._sessionProvider.shared.ammo
+        if ammo is None or not self._settings['penetration']['spareHe']:
+            return {}
+        return dict((shell_cd, counts[0]) for shell_cd, counts in ammo.getShellsLayout())
+
+    def _log_penetration(self, shown, spare_he, readings, gun_marker_state):
+        text = None if shown is None else penetration_text(shown, spare_he)
         if text == self._pen_log or text is None:
             self._pen_log = text
             return
         self._pen_log = text
         reticle = 'none' if gun_marker_state is None else penetration.game_reticle(
             gun_marker_state, self._player_team(), self._piercing_multiplier())
-        LOG_NOTE('[gunner_hud] penetration shown %s, now %s, game reticle %s'
-                 % (text, 'none' if reading is None else penetration_text(reading), reticle))
+        now = 'none' if readings.loaded is None else penetration_text(readings.loaded, readings.spare_he)
+        LOG_NOTE('[gunner_hud] penetration shown %s, now %s, game reticle %s' % (text, now, reticle))
 
     def _player_team(self):
         return self._sessionProvider.getArenaDP().getNumberOfTeam()
