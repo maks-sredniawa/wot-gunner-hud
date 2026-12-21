@@ -112,18 +112,20 @@ def _template(templates, values):
                                  'aim timer\'s percentage turns red and shows how far you can aim compared with '
                                  'a healthy tank, and a red block tops the bar.')),
             templates.createCheckbox(
-                'Penetration estimate', 'penetration', values['penetration'],
-                tooltip=_tooltip('Penetration estimate',
-                                 'Under the crosshair, the estimated chance that your loaded shell does damage '
-                                 'where the gun points, and the armor it must get through there with the angle '
-                                 'counted in. 0% where the game\'s reticle turns red, 100% where it turns '
-                                 'green.')),
+                'Armor penetration estimate', 'penetration', values['penetration'],
+                tooltip=_tooltip('Armor penetration estimate',
+                                 'Under the crosshair, the armor your loaded shell must get through where the gun '
+                                 'points, with the angle counted in, and \'pen est.\', the estimated chance that it '
+                                 'penetrates. It is not a chance of damage: for HE, 0% means the shell is not '
+                                 'expected to penetrate, but it can still deal HP damage. The percentage does not '
+                                 'always match the colour of the game\'s reticle.')),
             templates.createCheckbox(
                 'HE that would penetrate', 'spareHe', values['spareHe'],
                 tooltip=_tooltip('HE that would penetrate',
-                                 'With another shell loaded, a grey HE line under the penetration estimate shows '
-                                 'the chance that an HE shell you still carry penetrates where the gun points. '
-                                 'It only shows when that chance is above 0%.')),
+                                 'With another shell loaded, a grey \'HE pen est.\' line under the armor '
+                                 'penetration estimate shows the estimated chance that an HE shell you still '
+                                 'carry penetrates where the gun points. It is hidden at 0%, which does not rule '
+                                 'out HP damage from HE.')),
             templates.createCheckbox(
                 'Ability charge time', 'abilityCharge', values['abilityCharge'],
                 tooltip=_tooltip('Ability charge time',

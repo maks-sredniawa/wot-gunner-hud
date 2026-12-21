@@ -840,7 +840,7 @@ class PenetrationTest(_StubbedGameTest):
     def test_stacks_the_armor_over_the_chance_under_the_dot(self):
         chance, armor = self.aim_at(armor=200.0)
         self.assertIn("size='20' color='#FCAF1A'><b>200</b>", armor['text'])
-        self.assertIn("size='15' color='#FCAF1A'><b>50%</b>", chance['text'])
+        self.assertIn("size='15' color='#FCAF1A'><b>pen est. 50%</b>", chance['text'])
         self.assertEqual((armor['x'], armor['y'], chance['x'], chance['y']), (0, -65, 0, -45))
         self.assertNotIn('glowfilter', armor)
 
@@ -852,8 +852,7 @@ class PenetrationTest(_StubbedGameTest):
         self.addCleanup(setattr, timer_module, 'LOG_NOTE', original)
         self.aim_at(armor=200.0, at=100.0)
         self.aim_at(armor=201.0, at=100.1)
-        self.assertEqual([note for note in notes if 'penetration shown' in note],
-                         ['[gunner_hud] penetration shown 200 / 50%, now 200 / 50%, game reticle orange, spare HE none'])
+        self.assertEqual(notes, ['[gunner_hud] penetration shown 200 / pen est. 50%, now 200 / pen est. 50%, game reticle orange'])
 
     def test_hidden_on_allies_and_without_a_target(self):
         self.assertFalse(self.aim_at(team=1)[0]['visible'])
@@ -873,12 +872,12 @@ class PenetrationTest(_StubbedGameTest):
     def test_a_sure_penetration_is_green_and_stays_bright(self):
         self.aim_at(armor=100.0, at=100.0)
         chance, armor = self.aim_at(armor=100.0, at=101.0)
-        self.assertIn("color='#C7FE48'><b>100%</b>", chance['text'])
+        self.assertIn("color='#C7FE48'><b>pen est. 100%</b>", chance['text'])
         self.assertIn("color='#C7FE48'><b>100</b>", armor['text'])
         self.assertNotIn('alpha', chance)
 
     def test_too_thick_is_red(self):
-        self.assertIn("color='#FF5247'><b>0%</b>", self.aim_at(armor=300.0)[0]['text'])
+        self.assertIn("color='#FF5247'><b>pen est. 0%</b>", self.aim_at(armor=300.0)[0]['text'])
 
     def test_no_damage_sits_under_the_millimetres_the_shell_went_through(self):
         chance, armor = self.aim_at(armor=20.0, hp=False)
@@ -892,10 +891,10 @@ class PenetrationTest(_StubbedGameTest):
         self.assertFalse(chance['visible'])
 
     def test_uses_the_gun_piercing_bonus(self):
-        self.assertIn('>60%<', self.aim_at(armor=195.0, at=100.0)[0]['text'])
+        self.assertIn('>pen est. 60%<', self.aim_at(armor=195.0, at=100.0)[0]['text'])
         self.provider.shared.feedback.getVehicleAttrs = lambda: {'gunPiercing': 1.125}
         self.aim_at(armor=195.0, at=100.1)
-        self.assertIn('>100%<', self.aim_at(armor=195.0, at=100.4)[0]['text'])
+        self.assertIn('>pen est. 100%<', self.aim_at(armor=195.0, at=100.4)[0]['text'])
 
     def test_hidden_once_your_own_tank_is_destroyed(self):
         self.assertTrue(self.aim_at(armor=200.0, at=100.0)[0]['visible'])
@@ -905,43 +904,55 @@ class PenetrationTest(_StubbedGameTest):
     def test_follows_the_client_marker_while_the_game_shows_it(self):
         self.marker_flags[0] = self.CLIENT_MODE | self.SERVER_MODE
         self.aim_at(armor=200.0, at=100.0)
-        self.assertIn('>50%<', self.aim_at(armor=300.0, at=100.1, marker=self.SERVER)[0]['text'])
+        self.assertIn('>pen est. 50%<', self.aim_at(armor=300.0, at=100.1, marker=self.SERVER)[0]['text'])
 
     def test_follows_the_server_marker_when_only_it_is_shown(self):
         self.marker_flags[0] = self.SERVER_MODE
         self.aim_at(armor=200.0, at=100.0, marker=self.SERVER)
-        self.assertIn('>50%<', self.aim_at(armor=300.0, at=100.1)[0]['text'])
+        self.assertIn('>pen est. 50%<', self.aim_at(armor=300.0, at=100.1)[0]['text'])
 
     def test_unconfigured_armor_reads_as_unknown_in_grey(self):
         chance, armor = self.aim_at(armor=None, hp=False)
         self.assertIn("color='#A8A8A8'><b>?</b>", armor['text'])
         self.assertFalse(chance['visible'])
 
-    def test_a_modern_he_shell_that_still_hurts_says_he_next_to_its_zero(self):
-        he = self.shot('HE', 200.0, 3, mechanics='modern')
+    def load_he(self, **shell_type):
+        he = _Obj(shell=_Obj(kind='HE', compactDescr=3, type=_Obj(**shell_type)), piercingPower=(200.0, 180.0),
+                  maxDistance=720.0)
         self.load(he, [self.ap, he])
+
+    def test_a_modern_he_shell_that_cannot_penetrate_reads_a_grey_he_zero(self):
+        self.load_he(mechanics='modern', shieldPenetration=True, maxDamage=400.0)
+        self.assert_he_never_claims_no_damage()
+
+    def test_a_legacy_he_shell_that_cannot_penetrate_reads_a_grey_he_zero(self):
+        self.load_he(mechanics='legacy')
+        self.assert_he_never_claims_no_damage()
+
+    def assert_he_never_claims_no_damage(self):
         chance, armor = self.aim_at(armor=300.0)
-        self.assertIn("color='#A8A8A8'><b>0% HE</b>", chance['text'])
+        self.assertIn("color='#A8A8A8'><b>HE pen est. 0%</b>", chance['text'])
         self.assertIn("color='#D8D8D8'><b>300</b>", armor['text'])
         self.assertFalse(self.spare_he()['visible'])
+        self.assertIn('>no pen<', self.aim_at(armor=300.0, hp=False)[0]['text'])
 
     def test_a_carried_he_shell_that_would_penetrate_shows_a_grey_line_under_the_chance(self):
         self.load(self.ap, [self.ap, self.he])
         chance, armor = self.aim_at(armor=300.0)
-        self.assertIn('>0%<', chance['text'])
+        self.assertIn('>pen est. 0%<', chance['text'])
         self.assertTrue(self.spare_he()['visible'])
-        self.assertIn("size='15' color='#D8D8D8'><b>HE 100%</b>", self.spare_he()['text'])
+        self.assertIn("size='15' color='#D8D8D8'><b>HE pen est. 100%</b>", self.spare_he()['text'])
         self.assertEqual((self.spare_he()['x'], self.spare_he()['y']), (0, -30))
 
     def test_the_he_line_shows_hes_own_chance(self):
         self.load(self.ap, [self.ap, self.shot('HE', 340.0, 2)])
         self.aim_at(armor=340.0)
-        self.assertIn('>HE 50%<', self.spare_he()['text'])
+        self.assertIn('>HE pen est. 50%<', self.spare_he()['text'])
 
     def test_the_best_of_several_carried_he_shells_counts(self):
         self.load(self.ap, [self.ap, self.shot('HE', 250.0, 2), self.shot('HE', 400.0, 4)])
         self.aim_at(armor=300.0)
-        self.assertIn('>HE 100%<', self.spare_he()['text'])
+        self.assertIn('>HE pen est. 100%<', self.spare_he()['text'])
 
     def test_no_he_line_when_none_is_left_or_it_would_not_penetrate(self):
         self.load(self.ap, [self.ap, self.he], counts=[30, 0])
@@ -991,10 +1002,8 @@ class PenetrationTest(_StubbedGameTest):
         self.addCleanup(setattr, timer_module, 'LOG_NOTE', original)
         self.load(self.ap, [self.ap, self.he])
         self.aim_at(armor=300.0)
-        self.assertEqual(notes, [
-            "[gunner_hud] shells: loaded 1, gun shots (('AP', 1), ('HE', 2)), ammo ((1, 30), (2, 30))",
-            '[gunner_hud] penetration shown 300 / 0% / HE 100%, now 300 / 0% / HE 100%, game reticle orange, '
-            'spare HE 300 / 100%'])
+        row = '300 / pen est. 0% / HE pen est. 100%'
+        self.assertEqual(notes, ['[gunner_hud] penetration shown %s, now %s, game reticle orange' % (row, row)])
 
     def test_the_he_line_setting_off_hides_it(self):
         self.mod._timer.settings['penetration']['spareHe'] = False

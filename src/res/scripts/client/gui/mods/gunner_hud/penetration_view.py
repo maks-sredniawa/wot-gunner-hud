@@ -44,15 +44,16 @@ def lines(reading, colors):
     if reading.outcome == penetration.UNKNOWN:
         return ('?', colors['shellTime'], True), None
     if reading.outcome == penetration.NO_DAMAGE:
+        verdict = ('no pen' if reading.is_he else 'no damage', colors['penalty'], False)
         if reading.armor is None:
-            return ('no damage', colors['penalty'], False), None
-        return ('%d' % rounded_armor(reading.armor), colors['penalty'], True), ('no damage', colors['penalty'], False)
+            return verdict, None
+        return ('%d' % rounded_armor(reading.armor), colors['penalty'], True), verdict
     shown = rounded_chance(reading.chance)
     armor = '?' if reading.armor is None else '%d' % rounded_armor(reading.armor)
     if reading.is_he and shown == 0:
-        return (armor, colors['count'], True), ('0% HE', colors['shellTime'], False)
+        return (armor, colors['count'], True), ('HE pen est. 0%', colors['shellTime'], False)
     color = verdict_color(shown, colors)
-    return (armor, color, True), ('%d%%' % shown, color, False)
+    return (armor, color, True), ('pen est. %d%%' % shown, color, False)
 
 
 def spare_he_line(reading, colors):
@@ -61,7 +62,7 @@ def spare_he_line(reading, colors):
     shown = rounded_chance(reading.chance)
     if shown == 0:
         return None
-    return 'HE %d%%' % shown, colors['count'], False
+    return 'HE pen est. %d%%' % shown, colors['count'], False
 
 
 def penetration_text(reading, spare_he=None):

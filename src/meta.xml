@@ -2,5 +2,5 @@
 	<id>maksforge.gunner_hud</id>
 	<version>0.10.0</version>
 	<name>Gunner HUD</name>
-	<description>Shows the load time of every shell in an autoreloader magazine, the shells left and their potential damage on magazine tanks, the cooldown and damage left before the gun locks on Ares tanks, an aim timer that also shows the dual accuracy cooldown of the Type 71 line, how long each of the two stance abilities (CS-67 Szakal) needs to charge, and an estimate of the armor at the aim point and the chance that a shot does damage there, including whether an HE shell you carry would penetrate.</description>
+	<description>Shows the load time of every shell in an autoreloader magazine, the shells left and their potential damage on magazine tanks, the cooldown and damage left before the gun locks on Ares tanks, an aim timer that also shows the dual accuracy cooldown of the Type 71 line, how long each of the two stance abilities (CS-67 Szakal) needs to charge, and an armor penetration estimate: the armor at the aim point and the estimated chance that the loaded shell, or an HE shell you carry, penetrates it.</description>
 </root>

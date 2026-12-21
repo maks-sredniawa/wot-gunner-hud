@@ -245,20 +245,21 @@ def read(gun_marker_state, player_team, piercing_multiplier, shells_left=None):
         full_pp = gun_marker_ctrl.computePiercingPowerAtDist(a_shot.piercingPower, distance, a_shot.maxDistance,
                                                              piercing_multiplier)
         min_pp, max_pp = results._computePiercingPowerRandomization(shell)
-        modern_he = shell.kind == he_kind and shell.type.mechanics == constants.SHELL_MECHANICS_TYPE.MODERN
-        return analyse(shell, collisions, full_pp, min_pp, max_pp, rules, modern_he)
+        is_he = shell.kind == he_kind
+        modern_he = is_he and shell.type.mechanics == constants.SHELL_MECHANICS_TYPE.MODERN
+        return analyse(shell, collisions, full_pp, min_pp, max_pp, rules, modern_he)._replace(is_he=is_he)
 
     spare = []
     if slot.isMainInstallation() and shot.shell.kind != he_kind:
         spare = [analyse_shot(a_shot) for a_shot in _carried(descriptor.gun.shots, he_kind, shells_left or {})]
-    return Readings(analyse_shot(shot), best(spare))
+    return Readings(analyse_shot(shot), best_chance(spare))
 
 
 def _carried(shots, kind, shells_left):
     return [shot for shot in shots if shot.shell.kind == kind and shells_left.get(shot.shell.compactDescr, 0) > 0]
 
 
-def best(readings):
+def best_chance(readings):
     if not readings:
         return None
     return max(readings, key=lambda reading: reading.chance or 0.0)
