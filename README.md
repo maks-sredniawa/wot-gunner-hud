@@ -141,9 +141,13 @@ Allies don't get the game's reload icon over your tank or the minimap animation 
 
 ## Install
 
-1. Install [GUIFlash](https://github.com/CH4MPi/GUIFlash) (`gambiter.guiflash_*.wotmod`). Most modpacks include it.
-2. Copy `maksforge.gunner_hud_<version>.wotmod` into `World_of_Tanks/mods/<game version>/`.
+1. Download `maksforge.gunner_hud_<version>_wot_<game version>_with_GUIFlash.zip` and extract it into your `World_of_Tanks` folder. It puts Gunner HUD and [GUIFlash](https://github.com/CH4MPi/GUIFlash), which it needs, into `mods/<game version>/`.
+2. Delete any older `maksforge.gunner_hud_*.wotmod` and `gambiter.guiflash_*.wotmod` from that folder.
 3. Optional: install ModsSettingsAPI for the [in-game settings](#in-game-settings) page.
+
+If you already have GUIFlash 0.6.7 or newer (most modpacks include it), copying `maksforge.gunner_hud_<version>.wotmod` alone into `mods/<game version>/` is enough. Without GUIFlash the mod turns itself off.
+
+GUIFlash is made by GambitER and CH4MPi and is included unchanged under its MIT licence.
 
 ### Upgrading from Autoloader Shell Timer
 
@@ -182,6 +186,7 @@ Needs Python 2.7, the game's script runtime (for example `pyenv install 2.7.18`)
 
 ```sh
 ./build.sh                                   # dist/maksforge.gunner_hud_<version>.wotmod
+./bundle.sh 2.4.2.2                          # the same with GUIFlash, as a zip for that game version
 python2.7 tests/test_schedule.py
 python2.7 tests/test_aim.py
 python2.7 tests/test_mod_smoke.py
