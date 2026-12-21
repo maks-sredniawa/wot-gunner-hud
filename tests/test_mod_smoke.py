@@ -736,7 +736,7 @@ class PenetrationTest(_StubbedGameTest):
             pass
 
         class Results(object):
-            _SHELL_EXTRA_DATA = {'AP': _Obj(hasPenetrationLoss=False)}
+            _SHELL_EXTRA_DATA = {'AP': _Obj(hasPenetrationLoss=False), 'HE': _Obj(hasPenetrationLoss=False)}
 
             @classmethod
             def _getAllCollisionDetails(cls, position, direction, entity):
@@ -898,11 +898,20 @@ class PenetrationTest(_StubbedGameTest):
         self.assertIn("color='#A8A8A8'><b>?</b>", armor['text'])
         self.assertFalse(chance['visible'])
 
-    def test_a_modern_he_shell_that_cannot_penetrate_reads_a_grey_he_zero(self):
-        he = _Obj(kind='HE', type=_Obj(mechanics='modern', shieldPenetration=True, maxDamage=400.0))
-        shot = _Obj(shell=he, piercingPower=(200.0, 180.0), maxDistance=720.0)
+    def load_he(self, **shell_type):
+        shot = _Obj(shell=_Obj(kind='HE', type=_Obj(**shell_type)), piercingPower=(200.0, 180.0), maxDistance=720.0)
         slot = _Obj(isMainInstallation=lambda: True)
         self.player.getVehicleDescriptor = lambda: _Obj(shot=shot, gunInstallations=[slot])
+
+    def test_a_modern_he_shell_that_cannot_penetrate_reads_a_grey_he_zero(self):
+        self.load_he(mechanics='modern', shieldPenetration=True, maxDamage=400.0)
+        self.assert_he_never_claims_no_damage()
+
+    def test_a_legacy_he_shell_that_cannot_penetrate_reads_a_grey_he_zero(self):
+        self.load_he(mechanics='legacy')
+        self.assert_he_never_claims_no_damage()
+
+    def assert_he_never_claims_no_damage(self):
         chance, armor = self.aim_at(armor=300.0)
         self.assertIn("color='#A8A8A8'><b>HE pen est. 0%</b>", chance['text'])
         self.assertIn("color='#D8D8D8'><b>300</b>", armor['text'])

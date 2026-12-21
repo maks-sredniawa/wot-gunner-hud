@@ -239,10 +239,11 @@ def read(gun_marker_state, player_team, piercing_multiplier):
     if collisions is None:
         return None
     min_pp, max_pp = results._computePiercingPowerRandomization(shell)
-    modern_he = (shell.kind == constants.SHELL_TYPES.HIGH_EXPLOSIVE
-                 and shell.type.mechanics == constants.SHELL_MECHANICS_TYPE.MODERN)
-    return analyse(shell, collisions, full_pp, min_pp, max_pp, _game_rules(results, entity, DestructibleEntity),
-                   modern_he)
+    is_he = shell.kind == constants.SHELL_TYPES.HIGH_EXPLOSIVE
+    modern_he = is_he and shell.type.mechanics == constants.SHELL_MECHANICS_TYPE.MODERN
+    reading = analyse(shell, collisions, full_pp, min_pp, max_pp, _game_rules(results, entity, DestructibleEntity),
+                      modern_he)
+    return reading._replace(is_he=is_he)
 
 
 def _game_rules(results, entity, destructible_type):
