@@ -120,8 +120,8 @@ def _template(templates, values):
                                  'expected to penetrate, but it can still deal HP damage. The percentage does not '
                                  'always match the colour of the game\'s reticle.')),
             templates.createCheckbox(
-                'HE that would penetrate', 'spareHe', values['spareHe'],
-                tooltip=_tooltip('HE that would penetrate',
+                'Armor penetration estimate for carried HE', 'spareHe', values['spareHe'],
+                tooltip=_tooltip('Armor penetration estimate for carried HE',
                                  'With another shell loaded, a grey \'HE pen est.\' line under the armor '
                                  'penetration estimate shows the estimated chance that an HE shell you still '
                                  'carry penetrates where the gun points. It is hidden at 0%, which does not rule '

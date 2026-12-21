@@ -107,13 +107,13 @@ Two bold lines just under the gun-marker dot estimate whether your loaded shell 
 
 The numbers come from the game's own reticle calculation, with your gun's penetration bonuses included, but the percentage and the reticle's colour don't always match: for HE the game's reticle can also be orange where the estimate reads `0%`, and a better reading shows 0.3 s after the reticle has changed. They're estimates: the server rolls the real penetration, and the shot can land anywhere in the aiming circle, not just its centre.
 
-**A 0% HE reading does not rule out HP damage.** It only means the shell isn't expected to penetrate: an HE shell that explodes on the armor can still deal HP damage, and the mod doesn't estimate how much. That's why, for HE, it reads `HE pen est. 0%` in grey under the millimetres in plain light grey instead of red. Past your shell's maximum range it reads `no pen`, even though the game's reticle can stay orange for HE there: the shell never gets that far.
+**A 0% HE reading does not rule out HP damage.** It only means the shell isn't expected to penetrate: an HE shell that explodes on the armor can still deal HP damage, and the mod doesn't estimate how much. That's why, for HE, it reads `HE pen est. 0%` in grey instead of red. Past your shell's maximum range it reads `no pen`, even though the game's reticle can stay orange for HE there: the shell never gets that far.
 
 It hides on allies, wrecks and anything else the game's reticle doesn't colour, in artillery view, and once your own tank is destroyed. With the server reticle on, it reads the client reticle while the game shows that too, and the server one when it's shown alone. When the aim point leaves a target, the row stays 0.3 s and then hides. A worse reading shows at once and a better one after it has held 0.3 s, so sweeping across a plate edge doesn't make it flicker. It never fades, so green stays as easy to see as amber. Turn it off with `penetration.enabled` or on the settings page.
 
 If you already run another armor calculator, turn one of them off: both draw at about the same spot.
 
-### HE that would penetrate
+### Armor penetration estimate for carried HE
 
 ```
 220
