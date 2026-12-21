@@ -7,7 +7,7 @@ A World of Tanks mod that shows what your gun is doing next to the crosshair:
 - How long an Ares gun needs to cool down and the damage left before it locks.
 - An aim timer on every tank, which also shows the dual accuracy cooldown of the Type 71 line and, in red, how much a damaged gun, an injured crew member or a stun costs your aim.
 - How long each stance's ability needs to charge on tanks with Fight and Turbo stances, such as the CS-67 Szakal.
-- Under the crosshair, an armor penetration estimate: the armor your shell must get through where the gun points, with the angle counted in, and the estimated chance that the shell penetrates it.
+- Under the crosshair, an armor penetration estimate: the armor your shell must get through where the gun points, with the angle counted in, and the estimated chance that the shell penetrates it, plus the same estimate for an HE shell you carry when that one could penetrate.
 
 Until 0.6.0 it was called Autoloader Shell Timer.
 
@@ -107,11 +107,23 @@ Two bold lines just under the gun-marker dot estimate whether your loaded shell 
 
 The numbers come from the game's own reticle calculation, with your gun's penetration bonuses included, but the percentage and the reticle's colour don't always match: for HE the game's reticle can also be orange where the estimate reads `0%`, and a better reading shows 0.3 s after the reticle has changed. They're estimates: the server rolls the real penetration, and the shot can land anywhere in the aiming circle, not just its centre.
 
-**A 0% HE reading does not rule out HP damage.** It only means the shell isn't expected to penetrate: an HE shell that explodes on the armor can still deal HP damage, and the mod doesn't estimate how much. That's why, for HE, it reads `HE pen est. 0%` in grey under the millimetres in plain light grey instead of red. Past your shell's maximum range it reads `no pen`, even though the game's reticle can stay orange for HE there: the shell never gets that far.
+**A 0% HE reading does not rule out HP damage.** It only means the shell isn't expected to penetrate: an HE shell that explodes on the armor can still deal HP damage, and the mod doesn't estimate how much. That's why, for HE, it reads `HE pen est. 0%` in grey instead of red. Past your shell's maximum range it reads `no pen`, even though the game's reticle can stay orange for HE there: the shell never gets that far.
 
 It hides on allies, wrecks and anything else the game's reticle doesn't colour, in artillery view, and once your own tank is destroyed. With the server reticle on, it reads the client reticle while the game shows that too, and the server one when it's shown alone. When the aim point leaves a target, the row stays 0.3 s and then hides. A worse reading shows at once and a better one after it has held 0.3 s, so sweeping across a plate edge doesn't make it flicker. It never fades, so green stays as easy to see as amber. Turn it off with `penetration.enabled` or on the settings page.
 
 If you already run another armor calculator, turn one of them off: both draw at about the same spot.
+
+### Armor penetration estimate for carried HE
+
+```
+220
+pen est. 0%
+HE pen est. 60%
+```
+
+With another shell loaded, a third line in plain light grey (`colors.count`) shows the same estimate for an HE shell still in your ammo rack, whenever that shell has any chance to penetrate where the gun points. If you carry two kinds of HE, it shows the better one. It's grey rather than a verdict colour so it's never mistaken for the loaded shell's percentage.
+
+It's hidden at 0%, which does not rule out HP damage: HE can still deal some without penetrating. It also hides as soon as you load HE (the lines above are then HE's own), once your HE is used up, and on guns other than your main one. It follows the same 0.3 s smoothing as the lines above it and hides with them. Turn it off with `penetration.spareHe` or on the settings page.
 
 ## Reload quick command
 
@@ -129,9 +141,13 @@ Allies don't get the game's reload icon over your tank or the minimap animation 
 
 ## Install
 
-1. Install [GUIFlash](https://github.com/CH4MPi/GUIFlash) (`gambiter.guiflash_*.wotmod`). Most modpacks include it.
-2. Copy `maksforge.gunner_hud_<version>.wotmod` into `World_of_Tanks/mods/<game version>/`.
+1. Download `maksforge.gunner_hud_<version>_wot_<game version>_with_GUIFlash.zip` and extract it into your `World_of_Tanks` folder. It puts Gunner HUD and [GUIFlash](https://github.com/CH4MPi/GUIFlash), which it needs, into `mods/<game version>/`.
+2. Delete any older `maksforge.gunner_hud_*.wotmod` and `gambiter.guiflash_*.wotmod` from that folder.
 3. Optional: install ModsSettingsAPI for the [in-game settings](#in-game-settings) page.
+
+If you already have GUIFlash 0.6.7 or newer (most modpacks include it), copying `maksforge.gunner_hud_<version>.wotmod` alone into `mods/<game version>/` is enough. Without GUIFlash the mod turns itself off.
+
+GUIFlash is made by GambitER and CH4MPi and is included unchanged under its MIT licence.
 
 ### Upgrading from Autoloader Shell Timer
 
@@ -139,7 +155,7 @@ Allies don't get the game's reload icon over your tank or the minimap animation 
 
 ## In-game settings
 
-With [ModsSettingsAPI](https://github.com/IzeBerg/modssettingsapi) (`izeberg.modssettingsapi_*.wotmod`) installed, the mod gets a **Gunner HUD** page in the mods settings window, opened from the mods list button in the garage or on the login screen. ModsSettingsAPI needs ModsList API (`me.poliroid.modslistapi_*.wotmod`); modpacks that include one usually include both. It switches the whole mod, the aim timer, its red aim penalty, the armor penetration estimate, the stance ability charge times, each line, the reload quick command line and Hide when full, and sets the text size (10 to 24).
+With [ModsSettingsAPI](https://github.com/IzeBerg/modssettingsapi) (`izeberg.modssettingsapi_*.wotmod`) installed, the mod gets a **Gunner HUD** page in the mods settings window, opened from the mods list button in the garage or on the login screen. ModsSettingsAPI needs ModsList API (`me.poliroid.modslistapi_*.wotmod`); modpacks that include one usually include both. It switches the whole mod, the aim timer, its red aim penalty, the armor penetration estimate and its HE line, the stance ability charge times, each line, the reload quick command line and Hide when full, and sets the text size (10 to 24).
 
 The page reads and writes `config.json`, so the file stays the one source of truth: a change on the page is saved there at once, and a value you edit in the file shows on the page at the next game start. Every change applies without a restart and shows from your next battle. Without ModsSettingsAPI the mod runs from `config.json` alone, as before.
 
@@ -158,9 +174,9 @@ The game writes `mods/configs/gunner_hud/config.json` the first time it starts w
 | `magazineLine` | `true` | Show the magazine line on regular autoloaders |
 | `aresLine` | `true` | Show the cooldown and damage line on Ares tanks |
 | `aimTimer` | | `enabled` (`true`) shows the aim timer. `penalty` (`true`) shows a damaged gun's, an injured crew member's or a stun's cost to your aim in red. `x`, `y` (`150`, `0`) are its offset from the crosshair. Like the panel, it uses this spot in sniper and artillery view too until you drag it there, which adds a `sniper` or `strategic` key with its own `x`, `y`. |
-| `penetration` | | `enabled` (`true`) shows the armor penetration estimate. `x`, `y` (`0`, `30`) are the millimetres' offset from the crosshair; the percentage sits one line (text size + 6 px) below. Dragging either one moves both, and in sniper view adds a `sniper` key. |
+| `penetration` | | `enabled` (`true`) shows the armor penetration estimate. `spareHe` (`true`) adds the `HE pen est.` line when an HE shell you carry could penetrate. `x`, `y` (`0`, `30`) are the millimetres' offset from the crosshair; the percentage sits one line (text size + 6 px) below and the HE line one more (text size + 1 px) under it. Dragging any of them moves them all, and in sniper view adds a `sniper` key. |
 | `abilityCharge` | | `enabled` (`true`) shows the stance ability charge times. `fight` and `turbo` each hold their time's `x`, `y` offset from the crosshair (`-210`, `71` and `210`, `71`), with their own `sniper` or `strategic` key once you drag them in those views. |
-| `colors` | | Hex colours for the count, a full magazine, the loading shell, the queued shells, the per-shell times, and the aim timer's red penalty percentage (`penalty`). The Ares line and the aim timer's text reuse them. The bar's own colours are built in. |
+| `colors` | | Hex colours for the count, a full magazine, the loading shell, the queued shells, the per-shell times, and the aim timer's red penalty percentage (`penalty`). `count` also colours the armor penetration estimate's HE line. The Ares line and the aim timer's text reuse them. The bar's own colours are built in. |
 
 To move the panel, the aim timer, the armor penetration estimate or the stance ability charge times, hold Ctrl to show the cursor and drag it (the aim timer by its bar, seconds or percentage). The new position is saved. Sniper and artillery view use the same spot as arcade view; drag any of them while in one of those views to give that view its own position.
 
@@ -170,6 +186,7 @@ Needs Python 2.7, the game's script runtime (for example `pyenv install 2.7.18`)
 
 ```sh
 ./build.sh                                   # dist/maksforge.gunner_hud_<version>.wotmod
+./bundle.sh 2.4.2.2                          # the same with GUIFlash, as a zip for that game version
 python2.7 tests/test_schedule.py
 python2.7 tests/test_aim.py
 python2.7 tests/test_mod_smoke.py

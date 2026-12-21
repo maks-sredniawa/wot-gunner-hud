@@ -7,6 +7,7 @@ FIELDS = (
     ('aimTimer', ('aimTimer', 'enabled')),
     ('aimPenalty', ('aimTimer', 'penalty')),
     ('penetration', ('penetration', 'enabled')),
+    ('spareHe', ('penetration', 'spareHe')),
     ('abilityCharge', ('abilityCharge', 'enabled')),
     ('autoreloaderLine', ('autoreloaderLine',)),
     ('magazineLine', ('magazineLine',)),
@@ -118,6 +119,13 @@ def _template(templates, values):
                                  'penetrates. It is not a chance of damage: for HE, 0% means the shell is not '
                                  'expected to penetrate, but it can still deal HP damage. The percentage does not '
                                  'always match the colour of the game\'s reticle.')),
+            templates.createCheckbox(
+                'Armor penetration estimate for carried HE', 'spareHe', values['spareHe'],
+                tooltip=_tooltip('Armor penetration estimate for carried HE',
+                                 'With another shell loaded, a grey \'HE pen est.\' line under the armor '
+                                 'penetration estimate shows the estimated chance that an HE shell you still '
+                                 'carry penetrates where the gun points. It is hidden at 0%, which does not rule '
+                                 'out HP damage from HE.')),
             templates.createCheckbox(
                 'Ability charge time', 'abilityCharge', values['abilityCharge'],
                 tooltip=_tooltip('Ability charge time',
