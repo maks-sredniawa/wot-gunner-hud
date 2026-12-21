@@ -1,5 +1,7 @@
 # Gunner HUD
 
+> **Moved.** Gunner HUD now lives in [wot-mods](https://github.com/maks-sredniawa/wot-mods/tree/main/mods/gunner-hud), with new versions, downloads and issues there. This repository is no longer updated.
+
 A World of Tanks mod that shows what your gun is doing next to the crosshair:
 
 - The load time of **every shell** in an autoreloader magazine (Italian tanks and any other gun with the `autoreload` mechanic), not just the one that's loading now.
